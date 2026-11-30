@@ -174,17 +174,24 @@ export const gmailProvider: MailProvider = {
 	},
 
 	async reply(accountId, email, content, mailboxEmail) {
+		const messageId = email.headers["message-id"];
+		// RFC 5322: References = the parent's References plus its Message-ID.
+		const references = [email.headers.references, messageId]
+			.filter(Boolean)
+			.join(" ");
 		const raw = encodeRfc2822(
 			mailboxEmail,
-			email.fromEmail,
-			`Re: ${email.subject}`,
+			email.headers["reply-to"] || email.fromEmail,
+			/^re:/i.test(email.subject.trim())
+				? email.subject
+				: `Re: ${email.subject}`,
 			content,
 			{
-				inReplyTo: email.headers["message-id"],
-				references: email.headers["message-id"],
+				inReplyTo: messageId,
+				references: references || undefined,
 			},
 		);
-		await sendMessage(accountId, raw);
+		await sendMessage(accountId, raw, email.threadId);
 	},
 
 	async forward(accountId, email, to, content, cc, mailboxEmail) {

@@ -5,6 +5,7 @@ export * from "./creator-profiles";
 export * from "./dashboard-stats";
 export * from "./directory";
 export * from "./email-classification-runs";
+export * from "./email-directory";
 export * from "./emails";
 export * from "./imap-mailboxes";
 export * from "./mailbox-stats";

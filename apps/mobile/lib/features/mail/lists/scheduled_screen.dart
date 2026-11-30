@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/mail_items.dart';
 import '../../../shared/utils/format.dart';
-import '../../../shared/widgets/app_drawer.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../mail_providers.dart';
 
@@ -35,7 +34,6 @@ class ScheduledScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final mailbox = ref.watch(selectedMailboxProvider);
     return Scaffold(
-      drawer: const AppDrawer(selected: 'scheduled'),
       appBar: AppBar(title: const Text('Scheduled')),
       body: mailbox == null
           ? const Center(child: CircularProgressIndicator())

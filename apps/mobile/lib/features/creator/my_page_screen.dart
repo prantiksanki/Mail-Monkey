@@ -8,7 +8,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/env.dart';
 import '../../models/creator.dart';
 import '../../models/json.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/state_views.dart';
 import '../auth/auth_controller.dart';
 import '../settings/settings_providers.dart';
@@ -182,7 +181,6 @@ class _EditorState extends ConsumerState<_Editor> {
     return DefaultTabController(
       length: 4,
       child: Scaffold(
-        drawer: const AppDrawer(selected: 'my-page'),
         appBar: AppBar(
           title: const Text('My Page'),
           actions: [

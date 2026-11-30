@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/routing/routes.dart';
 import '../../models/insights.dart';
 import '../../shared/utils/format.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/state_views.dart';
 import 'insights_providers.dart';
 
@@ -31,7 +30,6 @@ class NotificationsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      drawer: const AppDrawer(selected: 'notifications'),
       appBar: AppBar(title: const Text('Notifications')),
       body: ref.watch(notificationsProvider).when(
         loading: () => const Center(child: CircularProgressIndicator()),

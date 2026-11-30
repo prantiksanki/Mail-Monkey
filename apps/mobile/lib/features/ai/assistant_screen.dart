@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/routing/routes.dart';
 import '../../services/ai_service.dart';
 import '../../shared/utils/format.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/state_views.dart';
 import '../mail/mail_providers.dart';
 import 'ai_providers.dart';
@@ -69,7 +68,6 @@ class AssistantScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final mailbox = ref.watch(selectedMailboxProvider);
     return Scaffold(
-      drawer: const AppDrawer(selected: 'ai'),
       appBar: AppBar(
         title: const Text('AI assistant'),
         actions: [

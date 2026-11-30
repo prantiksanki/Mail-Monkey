@@ -19,7 +19,7 @@ export const config = {
 		useSidebarLayout: true,
 
 		// the redirect path after sign in
-		redirectAfterSignIn: "/app",
+		redirectAfterSignIn: "/app/chats",
 
 		// the redirect path after logout
 		redirectAfterLogout: "/auth/login",
@@ -35,12 +35,12 @@ export const config = {
 	// menu entries / page sections are hidden; routes and logic keep working.
 	ui: {
 		// Settings → Integrations menu entry
-		showIntegrations: false,
+		showIntegrations: true,
 		// Settings → General: Creator & Freelancer mode, Media Kit, Profile Analytics
-		showCreatorMode: false,
+		showCreatorMode: true,
 		// Sidebar → Bills entry and the dashboard payment alert
 		showBills: true,
 		// Home page stats band (hours saved, $ saved, emails processed)
-		showStats: false,
+		showStats: true,
 	},
 } as const;

@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/routing/routes.dart';
 import '../../models/insights.dart';
 import '../../shared/utils/format.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/state_views.dart';
 import '../mail/mail_providers.dart';
 import 'insights_providers.dart';
@@ -61,7 +60,6 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _load(reset: true));
     }
     return Scaffold(
-      drawer: const AppDrawer(selected: 'activity'),
       appBar: AppBar(title: const Text('Activity')),
       body: Column(
         children: [

@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../../../core/routing/routes.dart';
 import '../../../models/mail_items.dart';
 import '../../../shared/utils/format.dart';
-import '../../../shared/widgets/app_drawer.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../compose/compose_screen.dart';
 import '../mail_providers.dart';
@@ -54,7 +53,6 @@ class DraftsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final mailbox = ref.watch(selectedMailboxProvider);
     return Scaffold(
-      drawer: const AppDrawer(selected: 'drafts'),
       appBar: AppBar(title: const Text('Drafts')),
       body: mailbox == null
           ? const Center(child: CircularProgressIndicator())

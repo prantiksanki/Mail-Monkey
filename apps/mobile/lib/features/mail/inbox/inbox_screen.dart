@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/routes.dart';
 import '../../../models/mailbox.dart';
-import '../../../shared/widgets/app_drawer.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../mail_providers.dart';
 import '../message_actions.dart';
@@ -104,10 +103,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     }
 
     final title = widget.label ?? _folderTitles[widget.folder] ?? 'Mail';
-    final selectedKey = widget.label != null ? 'label:${widget.label}' : 'folder:${widget.folder}';
 
     return Scaffold(
-      drawer: AppDrawer(selected: selectedKey),
       appBar: AppBar(
         title: _searching
             ? TextField(
@@ -156,7 +153,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               )
             : Column(
                 children: [
-                  _SyncBanner(mailboxId: query.mailboxId, onProgress: () => ref.read(inboxProvider(query).notifier).refresh()),
+                  SyncBanner(mailboxId: query.mailboxId, onProgress: () => ref.read(inboxProvider(query).notifier).refresh()),
                   Expanded(child: _MessageList(query: query, scroll: _scroll, onRefresh: _refresh)),
                 ],
               ),
@@ -326,8 +323,8 @@ class _SwipeBackground extends StatelessWidget {
 }
 
 /// Initial mailbox sync progress, polled every 4 s like the web.
-class _SyncBanner extends ConsumerStatefulWidget {
-  const _SyncBanner({required this.mailboxId, required this.onProgress});
+class SyncBanner extends ConsumerStatefulWidget {
+  const SyncBanner({super.key, required this.mailboxId, required this.onProgress});
 
   final String mailboxId;
 
@@ -335,10 +332,10 @@ class _SyncBanner extends ConsumerStatefulWidget {
   final Future<void> Function() onProgress;
 
   @override
-  ConsumerState<_SyncBanner> createState() => _SyncBannerState();
+  ConsumerState<SyncBanner> createState() => _SyncBannerState();
 }
 
-class _SyncBannerState extends ConsumerState<_SyncBanner> {
+class _SyncBannerState extends ConsumerState<SyncBanner> {
   Timer? _timer;
   int? _synced;
   bool _complete = true;
@@ -350,7 +347,7 @@ class _SyncBannerState extends ConsumerState<_SyncBanner> {
   }
 
   @override
-  void didUpdateWidget(covariant _SyncBanner oldWidget) {
+  void didUpdateWidget(covariant SyncBanner oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.mailboxId != widget.mailboxId) unawaited(_poll());
   }

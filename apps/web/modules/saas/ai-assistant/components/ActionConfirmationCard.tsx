@@ -2,9 +2,11 @@
 
 import { Button } from "@repo/ui/components/button";
 import {
+	ArchiveIcon,
 	CalendarIcon,
 	CheckIcon,
 	Loader2Icon,
+	ReplyIcon,
 	SendIcon,
 	Trash2Icon,
 	VideoIcon,
@@ -59,6 +61,14 @@ function summarize(toolName: string, input: ToolInput): string {
 			return "Permanently delete this email";
 		case "trashEmail":
 			return "Move this email to trash";
+		case "archiveEmails": {
+			const count = Array.isArray(input.emailIds)
+				? input.emailIds.length
+				: 0;
+			return `Archive ${count} email${count === 1 ? "" : "s"}`;
+		}
+		case "replyToEmail":
+			return `Reply in this conversation: "${String(input.body ?? "").slice(0, 160)}${String(input.body ?? "").length > 160 ? "…" : ""}"`;
 		case "createMeeting": {
 			const attendees = Array.isArray(input.attendees)
 				? (input.attendees as string[]).join(", ")
@@ -130,6 +140,10 @@ function iconFor(toolName: string) {
 		case "deleteEmail":
 		case "trashEmail":
 			return Trash2Icon;
+		case "archiveEmails":
+			return ArchiveIcon;
+		case "replyToEmail":
+			return ReplyIcon;
 		case "createMeeting":
 			return VideoIcon;
 		case "createCalendarEvent":

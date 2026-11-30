@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/routing/routes.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/charts.dart';
 import '../../shared/widgets/state_views.dart';
 import '../mail/mail_providers.dart';
@@ -25,7 +24,6 @@ class DashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final mailbox = ref.watch(selectedMailboxProvider);
     return Scaffold(
-      drawer: const AppDrawer(selected: 'dashboard'),
       appBar: AppBar(title: const Text('Dashboard')),
       body: mailbox == null
           ? const EmptyView(icon: Icons.dashboard_outlined, title: 'Connect a mailbox to see your dashboard')
