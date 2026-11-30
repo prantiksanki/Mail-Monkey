@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/routing/routes.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../auth/auth_controller.dart';
 
 /// Settings menu (web SettingsMenu).
@@ -22,7 +21,6 @@ class SettingsScreen extends ConsumerWidget {
     );
 
     return Scaffold(
-      drawer: const AppDrawer(selected: 'settings'),
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         children: [

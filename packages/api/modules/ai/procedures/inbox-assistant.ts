@@ -74,6 +74,7 @@ import { resolveUserPlan } from "../../payments/lib/resolve-plan";
 import {
 	applyLabelToEmailInput,
 	archiveEmailInput,
+	archiveEmailsInput,
 	buildSystemPrompt,
 	cancelReminderInput,
 	cancelScheduledEmailInput,
@@ -88,6 +89,7 @@ import {
 	markEmailReadInput,
 	markEmailUnreadInput,
 	readEmailInput,
+	replyToEmailInput,
 	saveDraftInput,
 	scheduleEmailInput,
 	searchEmailsInput,
@@ -228,6 +230,10 @@ export const inboxAssistant = protectedProcedure
 				);
 			}
 		}
+
+		// Server-side guard: only one unconfirmed archive per turn. Anything
+		// more must go through archiveEmails, which asks the user first.
+		let unconfirmedArchives = 0;
 
 		const response = streamText({
 			model: textModel,
@@ -498,9 +504,16 @@ export const inboxAssistant = protectedProcedure
 				// runs once the user approves.
 				archiveEmail: tool({
 					description:
-						"Archive an email (remove it from the inbox). Reversible — runs immediately, no confirmation needed.",
+						"Archive ONE email (remove it from the inbox). Reversible — runs immediately. For two or more emails use archiveEmails instead.",
 					inputSchema: archiveEmailInput,
 					execute: async ({ emailId }) => {
+						unconfirmedArchives++;
+						if (unconfirmedArchives > 1) {
+							return {
+								success: false,
+								error: "Bulk archiving needs the user's confirmation — call archiveEmails with all the email ids instead.",
+							};
+						}
 						await getMailProvider(mailbox.provider).archive(
 							mailbox.accountId,
 							emailId,
@@ -835,6 +848,78 @@ export const inboxAssistant = protectedProcedure
 							},
 						);
 						return { success: true, messageId };
+					},
+				}),
+				archiveEmails: tool({
+					description:
+						"Archive several emails at once. The user sees a confirmation card listing the batch before anything is archived.",
+					inputSchema: archiveEmailsInput,
+					needsApproval: true,
+					execute: async ({ emailIds }) => {
+						const provider = getMailProvider(mailbox.provider);
+						let archived = 0;
+						const failed: string[] = [];
+						for (const emailId of emailIds) {
+							const localEmail = await getEmailById(
+								mailboxId,
+								emailId,
+							);
+							// Only act on mail that belongs to this mailbox.
+							if (!localEmail) {
+								failed.push(emailId);
+								continue;
+							}
+							try {
+								await provider.archive(
+									mailbox.accountId,
+									emailId,
+								);
+								await updateEmailLabels(
+									emailId,
+									localEmail.labelIds.filter(
+										(l) => l !== "INBOX",
+									),
+								);
+								archived++;
+							} catch {
+								failed.push(emailId);
+							}
+						}
+						return {
+							success: failed.length === 0,
+							archived,
+							failed,
+						};
+					},
+				}),
+				replyToEmail: tool({
+					description:
+						"Reply to a received email inside its original conversation thread. IRREVERSIBLE — the user sees a confirmation card with the reply before it is sent.",
+					inputSchema: replyToEmailInput,
+					needsApproval: true,
+					execute: async ({ emailId, body }) => {
+						const localEmail = await getEmailById(
+							mailboxId,
+							emailId,
+						);
+						if (!localEmail) {
+							return {
+								success: false,
+								error: "Email not found in this mailbox.",
+							};
+						}
+						const provider = getMailProvider(mailbox.provider);
+						const original = await provider.getParsedMessage(
+							mailbox.accountId,
+							emailId,
+						);
+						await provider.reply(
+							mailbox.accountId,
+							original,
+							body,
+							mailbox.email,
+						);
+						return { success: true, threadId: localEmail.threadId };
 					},
 				}),
 				sendSavedDraft: tool({

@@ -363,11 +363,17 @@ export async function deleteMessage(accountId: string, messageId: string) {
 
 // --- Send / Draft Operations ---
 
-export async function sendMessage(accountId: string, raw: string) {
+export async function sendMessage(
+	accountId: string,
+	raw: string,
+	// Gmail only files a reply into the original conversation when the
+	// thread id is passed alongside matching In-Reply-To/References headers.
+	threadId?: string,
+) {
 	return callGmail(accountId, "messages.send", async (gmail) => {
 		const res = await gmail.users.messages.send({
 			userId: "me",
-			requestBody: { raw },
+			requestBody: { raw, ...(threadId ? { threadId } : {}) },
 		});
 		return res.data;
 	});

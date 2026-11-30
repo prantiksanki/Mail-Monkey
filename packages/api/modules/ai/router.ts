@@ -2,6 +2,10 @@ import { composeVoiceEmail } from "./procedures/compose-voice-email";
 import { composeVoiceEmailAnonymous } from "./procedures/compose-voice-email-anonymous";
 import { createAiConversation } from "./procedures/create-conversation";
 import { deleteAiConversation } from "./procedures/delete-conversation";
+import {
+	smartRepliesProcedure,
+	summarizeEmailsProcedure,
+} from "./procedures/email-ai";
 import { generateDrafts } from "./procedures/generate-drafts";
 import { getAiConversation } from "./procedures/get-conversation";
 import { inboxAssistant } from "./procedures/inbox-assistant";
@@ -29,4 +33,7 @@ export const aiRouter = {
 	createAiConversation,
 	renameAiConversation,
 	deleteAiConversation,
+	// Conversational inbox
+	summarizeEmails: summarizeEmailsProcedure,
+	smartReplies: smartRepliesProcedure,
 };

@@ -11,8 +11,12 @@ import '../../features/auth/auth_controller.dart';
 import '../../features/auth/sign_in_screen.dart';
 import '../../features/auth/splash_screen.dart';
 import '../../features/bills/bill_detail_screen.dart';
+import '../../features/chats/chats_screen.dart';
+import '../../features/chats/conversation_screen.dart';
+import '../../features/chats/directory_screen.dart';
 import '../../features/bills/bills_screen.dart';
 import '../../features/creator/bookings_screen.dart';
+import '../../features/creator/creator_screen.dart';
 import '../../features/creator/my_page_screen.dart';
 import '../../features/insights/activity_screen.dart';
 import '../../features/insights/analytics_screen.dart';
@@ -27,6 +31,7 @@ import '../../features/mail/lists/snoozed_screen.dart';
 import '../../features/mail/mail_providers.dart';
 import '../../features/mail/message/message_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
+import '../../features/profile/profile_screen.dart';
 import '../../features/rules/rule_editor_screen.dart';
 import '../../features/rules/rules_screen.dart';
 import '../../features/settings/billing_settings_screen.dart';
@@ -38,6 +43,8 @@ import '../../features/settings/integrations_settings_screen.dart';
 import '../../features/settings/mailboxes_settings_screen.dart';
 import '../../features/settings/security_settings_screen.dart';
 import '../../features/settings/settings_screen.dart';
+import '../../features/voice/voice_assistant_screen.dart';
+import '../../shared/widgets/home_shell.dart';
 import 'routes.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -73,13 +80,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return location == Routes.forcePasswordChange ? null : Routes.forcePasswordChange;
       }
       if (onPublic || location == Routes.onboarding || location == Routes.forcePasswordChange) {
-        return Routes.inbox;
+        return Routes.home;
       }
       return null;
     },
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashScreen()),
       GoRoute(path: Routes.signIn, builder: (_, _) => const SignInScreen()),
+      // Top-level tabs share the bottom navigation bar.
+      ShellRoute(
+        builder: (_, state, child) => HomeShell(location: state.matchedLocation, child: child),
+        routes: [
+          GoRoute(path: Routes.home, builder: (_, _) => const ChatsScreen()),
+          GoRoute(path: Routes.creator, builder: (_, _) => const CreatorScreen()),
+          GoRoute(path: Routes.directory, builder: (_, _) => const DirectoryScreen()),
+          GoRoute(path: Routes.profile, builder: (_, _) => const ProfileScreen()),
+        ],
+      ),
+      GoRoute(path: Routes.voiceAssistant, builder: (_, _) => const VoiceAssistantScreen()),
+      GoRoute(
+        path: Routes.chat,
+        builder: (_, state) => ConversationScreen(organizationId: state.pathParameters['id']!),
+      ),
       GoRoute(
         path: Routes.inbox,
         builder: (_, state) => InboxScreen(

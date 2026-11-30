@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/routing/routes.dart';
 import '../../models/rule.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/state_views.dart';
 import '../mail/mail_providers.dart';
 import 'rule_tools.dart';
@@ -20,7 +19,6 @@ class RulesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final mailbox = ref.watch(selectedMailboxProvider);
     return Scaffold(
-      drawer: const AppDrawer(selected: 'rules'),
       appBar: AppBar(
         title: const Text('Rules'),
         actions: [

@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/insights.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/state_views.dart';
 import '../mail/compose/compose_screen.dart';
 import '../mail/mail_providers.dart';
@@ -35,7 +34,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final mailbox = ref.watch(selectedMailboxProvider);
     final key = mailbox == null ? null : (mailboxId: mailbox.id, days: _days);
     return Scaffold(
-      drawer: const AppDrawer(selected: 'calendar'),
       appBar: AppBar(
         title: const Text('Calendar'),
         actions: [

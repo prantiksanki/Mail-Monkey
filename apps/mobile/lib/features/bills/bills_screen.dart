@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/routing/routes.dart';
 import '../../models/payment_card.dart';
 import '../../shared/utils/format.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/state_views.dart';
 import '../mail/mail_providers.dart';
 import 'bills_providers.dart';
@@ -64,7 +63,6 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     return DefaultTabController(
       length: PaymentStatus.all.length,
       child: Scaffold(
-        drawer: const AppDrawer(selected: 'bills'),
         appBar: AppBar(
           title: const Text('Payments'),
           bottom: TabBar(

@@ -5,8 +5,18 @@ abstract final class Routes {
   static const onboarding = '/onboarding';
   static const forcePasswordChange = '/force-password-change';
 
-  // Mail
-  static const inbox = '/';
+  // Bottom-navigation tabs
+  static const home = '/';
+  static const creator = '/creator';
+  static const directory = '/directory';
+  static const profile = '/profile';
+  static const voiceAssistant = '/voice-assistant';
+
+  // Conversational inbox (one organization)
+  static const chat = '/chat/:id';
+
+  // Mail (classic folder view)
+  static const inbox = '/mail';
   static const message = '/message/:id';
   static const compose = '/compose';
   static const drafts = '/drafts';
@@ -50,6 +60,7 @@ abstract final class Routes {
   static const adminUsers = '/admin/users';
   static const adminOrganizations = '/admin/organizations';
 
+  static String chatPath(String organizationId) => '/chat/${Uri.encodeComponent(organizationId)}';
   static String messagePath(String id) => '/message/${Uri.encodeComponent(id)}';
   static String aiChatPath(String id, {bool isNew = false}) =>
       '/ai/chat/${Uri.encodeComponent(id)}${isNew ? '?new=1' : ''}';

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/charts.dart';
 import '../../shared/widgets/state_views.dart';
 import 'insights_providers.dart';
@@ -20,7 +19,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      drawer: const AppDrawer(selected: 'analytics'),
       appBar: AppBar(title: const Text('Analytics')),
       body: RefreshIndicator(
         onRefresh: () async {

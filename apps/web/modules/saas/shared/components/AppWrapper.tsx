@@ -3,35 +3,42 @@
 import { cn } from "@repo/ui";
 import { AiAssistantWidget } from "@saas/ai-assistant/components/AiAssistantWidget";
 import { SelectedMailboxProvider } from "@saas/mailboxes/lib/selected-mailbox-context";
-import { NavBar } from "@saas/shared/components/NavBar";
+import { BottomNav } from "@saas/shared/components/BottomNav";
+import { usePathname } from "next/navigation";
 import type { PropsWithChildren } from "react";
-import { config } from "@/config";
-import { SidebarProvider, useSidebar } from "../lib/sidebar-context";
+import { SidebarProvider } from "../lib/sidebar-context";
+
+/** Routes that draw edge to edge and manage their own scrolling. */
+function isFullBleed(pathname: string) {
+	return (
+		/^\/app\/chats\/[^/]+/.test(pathname) ||
+		pathname.startsWith("/app/voice")
+	);
+}
 
 function AppContent({ children }: PropsWithChildren) {
-	const { useSidebarLayout } = config.saas;
-	const { isCollapsed } = useSidebar();
+	const pathname = usePathname();
+	const fullBleed = isFullBleed(pathname);
+	// The voice assistant is a dedicated full-screen experience.
+	const showNav = !pathname.startsWith("/app/voice");
 
 	return (
-		<div className="bg-background h-screen overflow-hidden">
-			<NavBar />
-			<div
-				className={cn("flex h-screen", {
-					"md:ml-[var(--sidebar-width-collapsed)]":
-						useSidebarLayout && isCollapsed,
-					"md:ml-[var(--sidebar-width)]":
-						useSidebarLayout && !isCollapsed,
-				})}
-			>
-				{/* Mobile top-bar offset */}
-				<main className="relative flex-1 min-w-0 w-0 bg-background overflow-hidden mt-14 md:mt-0">
-					<div className="h-full overflow-auto px-4 py-6 md:p-8">
-						{children}
-					</div>
-				</main>
-			</div>
-			{/* Global inbox assistant — available on every authenticated screen. */}
-			<AiAssistantWidget />
+		<div className="flex h-dvh flex-col overflow-hidden bg-background">
+			<main className="relative min-h-0 flex-1 overflow-hidden">
+				<div
+					className={cn(
+						"h-full",
+						fullBleed
+							? "overflow-hidden"
+							: "overflow-auto px-4 py-6 md:p-8",
+					)}
+				>
+					{children}
+				</div>
+			</main>
+			{showNav && <BottomNav />}
+			{/* Global inbox assistant — hidden where the bottom of the screen is a composer. */}
+			{!fullBleed && <AiAssistantWidget />}
 		</div>
 	);
 }

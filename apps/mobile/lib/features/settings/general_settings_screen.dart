@@ -32,7 +32,7 @@ class GeneralSettingsScreen extends ConsumerWidget {
                 _AvatarSection(user: user),
                 _NameSection(user: user),
                 _EmailSection(user: user),
-                _CreatorModeSection(user: user),
+                CreatorModeSection(user: user),
                 if (user.isCreator) ...[
                   const MediaKitSection(),
                   const ProfileAnalyticsSection(),
@@ -203,16 +203,16 @@ class _EmailSectionState extends ConsumerState<_EmailSection> {
   );
 }
 
-class _CreatorModeSection extends ConsumerStatefulWidget {
-  const _CreatorModeSection({required this.user});
+class CreatorModeSection extends ConsumerStatefulWidget {
+  const CreatorModeSection({super.key, required this.user});
 
   final AppUser user;
 
   @override
-  ConsumerState<_CreatorModeSection> createState() => _CreatorModeSectionState();
+  ConsumerState<CreatorModeSection> createState() => _CreatorModeSectionState();
 }
 
-class _CreatorModeSectionState extends ConsumerState<_CreatorModeSection> {
+class _CreatorModeSectionState extends ConsumerState<CreatorModeSection> {
   bool _saving = false;
 
   Future<void> _setType(String type) async {

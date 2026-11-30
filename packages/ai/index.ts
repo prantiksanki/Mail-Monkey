@@ -1,4 +1,5 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { withDeniedToolResultsSupport } from "./lib/denied-tool-results";
 
 // Silences the AI SDK's per-call "specificationVersion ... compatibility
 // mode" notice — expected/harmless with the pinned @ai-sdk/openai-compatible
@@ -49,7 +50,9 @@ const sarvam = createOpenAICompatible({
 // still work.
 export const TEXT_MODEL_ID = "sarvam-105b";
 
-export const textModel = sarvam(TEXT_MODEL_ID);
+// Wrapped so cancelled tool confirmations reach the pinned adapter in a form
+// it can serialize (see lib/denied-tool-results.ts).
+export const textModel = withDeniedToolResultsSupport(sarvam(TEXT_MODEL_ID));
 
 export * from "ai";
 export * from "./lib";

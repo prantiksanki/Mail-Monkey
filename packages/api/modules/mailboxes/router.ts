@@ -41,6 +41,7 @@ import { listScheduledEmails } from "./procedures/list-scheduled-emails";
 import { listSnoozedEmails } from "./procedures/list-snoozed-emails";
 import { markReadMessage } from "./procedures/mark-read-message";
 import { markUnreadMessage } from "./procedures/mark-unread-message";
+import { replyToMessage } from "./procedures/reply-to-message";
 import { saveDraft } from "./procedures/save-draft";
 import { scheduleEmail } from "./procedures/schedule-email";
 import { sendDraftProcedure } from "./procedures/send-draft";
@@ -113,6 +114,7 @@ export const mailboxesRouter = {
 		get: getInboxMessage,
 		headers: getMessageHeaders,
 		send: sendEmail,
+		reply: replyToMessage,
 		sendWithUndo: sendWithUndo,
 		schedule: scheduleEmail,
 		listScheduled: listScheduledEmails,

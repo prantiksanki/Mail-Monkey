@@ -1,0 +1,504 @@
+import { db } from "../client";
+import { Prisma } from "../generated/client";
+
+/**
+ * Queries behind the conversational inbox: the per-mailbox email directory
+ * (senders and organizations), organization "conversations", and cached AI
+ * summaries. Every query is scoped by mailboxId; callers must verify the
+ * mailbox belongs to the signed-in user first.
+ */
+
+/** Mail that shouldn't appear in conversations. */
+const HIDDEN_LABELS = ["TRASH", "SPAM", "DRAFT"];
+
+const visibleEmail = (mailboxId: string) => ({
+	mailboxId,
+	NOT: { labelIds: { hasSome: HIDDEN_LABELS } },
+});
+
+// ── Indexing ────────────────────────────────────────────────────────────────
+
+export async function findUnindexedEmails(mailboxId: string, limit: number) {
+	return db.email.findMany({
+		where: { mailboxId, directoryIndexedAt: null },
+		select: { id: true, from: true, fromEmail: true, to: true },
+		orderBy: { internalDate: "desc" },
+		take: limit,
+	});
+}
+
+export interface DirectoryOrganizationInput {
+	key: string;
+	kind: string;
+	name: string;
+	domain: string | null;
+}
+
+/** Inserts missing organizations and returns key → id for all of them. */
+export async function upsertEmailOrganizations(
+	mailboxId: string,
+	orgs: DirectoryOrganizationInput[],
+): Promise<Map<string, string>> {
+	if (orgs.length === 0) {
+		return new Map();
+	}
+	await db.emailOrganization.createMany({
+		data: orgs.map((o) => ({ mailboxId, ...o })),
+		skipDuplicates: true,
+	});
+	const rows = await db.emailOrganization.findMany({
+		where: { mailboxId, key: { in: orgs.map((o) => o.key) } },
+		select: { id: true, key: true },
+	});
+	return new Map(rows.map((r) => [r.key, r.id]));
+}
+
+export interface DirectorySenderInput {
+	normalizedEmail: string;
+	displayName: string | null;
+	domain: string;
+	organizationId: string;
+}
+
+/** Inserts missing senders and returns normalizedEmail → id. */
+export async function upsertEmailSenders(
+	mailboxId: string,
+	senders: DirectorySenderInput[],
+): Promise<Map<string, string>> {
+	if (senders.length === 0) {
+		return new Map();
+	}
+	await db.emailSender.createMany({
+		data: senders.map((s) => ({ mailboxId, ...s })),
+		skipDuplicates: true,
+	});
+	const rows = await db.emailSender.findMany({
+		where: {
+			mailboxId,
+			normalizedEmail: { in: senders.map((s) => s.normalizedEmail) },
+		},
+		select: { id: true, normalizedEmail: true, displayName: true },
+	});
+	// Fill in a display name the first time one is seen.
+	const named = new Map(
+		senders.map((s) => [s.normalizedEmail, s.displayName]),
+	);
+	await Promise.all(
+		rows
+			.filter((r) => !r.displayName && named.get(r.normalizedEmail))
+			.map((r) =>
+				db.emailSender.update({
+					where: { id: r.id },
+					data: { displayName: named.get(r.normalizedEmail) },
+				}),
+			),
+	);
+	return new Map(rows.map((r) => [r.normalizedEmail, r.id]));
+}
+
+export interface DirectoryAssignment {
+	emailIds: string[];
+	senderIdentityId: string | null;
+	organizationId: string | null;
+	isOutgoing: boolean;
+}
+
+/**
+ * Links emails to their sender/organization in one bulk UPDATE (a single
+ * round-trip — no long transaction that a slow connection could time out).
+ * Never touches threadId or bodies.
+ */
+export async function assignEmailsToDirectory(
+	mailboxId: string,
+	groups: DirectoryAssignment[],
+) {
+	const rows = groups.flatMap((g) =>
+		g.emailIds.map(
+			(id) =>
+				Prisma.sql`(${id}::text, ${g.senderIdentityId}::text, ${g.organizationId}::text, ${g.isOutgoing}::boolean)`,
+		),
+	);
+	if (rows.length === 0) {
+		return;
+	}
+	await db.$executeRaw`
+		UPDATE "email" AS e
+		SET "senderIdentityId" = v.sid,
+			"organizationId" = v.oid,
+			"isOutgoing" = v.outgoing,
+			"directoryIndexedAt" = NOW()
+		FROM (VALUES ${Prisma.join(rows)}) AS v(id, sid, oid, outgoing)
+		WHERE e."id" = v.id AND e."mailboxId" = ${mailboxId}`;
+}
+
+// ── Conversations (organization level) ─────────────────────────────────────
+
+export interface ConversationListItem {
+	organizationId: string;
+	name: string;
+	kind: string;
+	domain: string | null;
+	avatarUrl: string | null;
+	latestAt: Date;
+	latestEmailId: string;
+	latestSubject: string;
+	latestPreview: string;
+	latestSummary: string | null;
+	latestFrom: string;
+	latestIsOutgoing: boolean;
+	totalCount: number;
+	unreadCount: number;
+	hasImportant: boolean;
+}
+
+/**
+ * One row per organization, newest conversation first — the WhatsApp-style
+ * inbox. Grouping is by organization only; provider threads stay intact.
+ */
+export async function listEmailConversations(
+	mailboxId: string,
+	opts: { search?: string; limit: number; offset: number },
+): Promise<{ items: ConversationListItem[]; total: number }> {
+	const search = opts.search?.trim();
+	let orgFilter: string[] | undefined;
+	if (search) {
+		const matches = await db.emailOrganization.findMany({
+			where: {
+				mailboxId,
+				OR: [
+					{ name: { contains: search, mode: "insensitive" } },
+					{ domain: { contains: search, mode: "insensitive" } },
+					{
+						senders: {
+							some: {
+								OR: [
+									{
+										normalizedEmail: {
+											contains: search,
+											mode: "insensitive",
+										},
+									},
+									{
+										displayName: {
+											contains: search,
+											mode: "insensitive",
+										},
+									},
+								],
+							},
+						},
+					},
+				],
+			},
+			select: { id: true },
+		});
+		orgFilter = matches.map((m) => m.id);
+		if (orgFilter.length === 0) {
+			return { items: [], total: 0 };
+		}
+	}
+
+	const base = {
+		...visibleEmail(mailboxId),
+		organizationId: orgFilter ? { in: orgFilter } : { not: null },
+	};
+	const [latest, unread, important] = await Promise.all([
+		db.email.groupBy({
+			by: ["organizationId"],
+			where: base,
+			_max: { internalDate: true },
+			_count: { _all: true },
+		}),
+		db.email.groupBy({
+			by: ["organizationId"],
+			where: { ...base, isUnread: true, isOutgoing: false },
+			_count: { _all: true },
+		}),
+		db.email.groupBy({
+			by: ["organizationId"],
+			where: {
+				...base,
+				isUnread: true,
+				isOutgoing: false,
+				labelIds: { has: "IMPORTANT" },
+			},
+			_count: { _all: true },
+		}),
+	]);
+
+	const unreadBy = new Map(
+		unread.map((u) => [u.organizationId, u._count._all]),
+	);
+	const importantBy = new Set(important.map((i) => i.organizationId));
+	const sorted = latest
+		.filter((l) => l.organizationId && l._max.internalDate)
+		.sort(
+			(a, b) =>
+				(b._max.internalDate?.getTime() ?? 0) -
+				(a._max.internalDate?.getTime() ?? 0),
+		);
+	const page = sorted.slice(opts.offset, opts.offset + opts.limit);
+	const ids = page.map((p) => p.organizationId as string);
+	if (ids.length === 0) {
+		return { items: [], total: sorted.length };
+	}
+
+	const [orgs, newest] = await Promise.all([
+		db.emailOrganization.findMany({
+			where: { mailboxId, id: { in: ids } },
+		}),
+		db.email.findMany({
+			where: { ...visibleEmail(mailboxId), organizationId: { in: ids } },
+			orderBy: { internalDate: "desc" },
+			distinct: ["organizationId"],
+			select: {
+				id: true,
+				organizationId: true,
+				internalDate: true,
+				subject: true,
+				snippet: true,
+				aiSummary: true,
+				from: true,
+				isOutgoing: true,
+			},
+		}),
+	]);
+	const orgBy = new Map(orgs.map((o) => [o.id, o]));
+	const newestBy = new Map(newest.map((n) => [n.organizationId, n]));
+
+	const items: ConversationListItem[] = [];
+	for (const p of page) {
+		const id = p.organizationId as string;
+		const org = orgBy.get(id);
+		const last = newestBy.get(id);
+		if (!org || !last) {
+			continue;
+		}
+		items.push({
+			organizationId: id,
+			name: org.name,
+			kind: org.kind,
+			domain: org.domain,
+			avatarUrl: org.avatarUrl,
+			latestAt: last.internalDate,
+			latestEmailId: last.id,
+			latestSubject: last.subject,
+			latestPreview: last.snippet,
+			latestSummary: last.aiSummary,
+			latestFrom: last.from,
+			latestIsOutgoing: last.isOutgoing ?? false,
+			totalCount: p._count._all,
+			unreadCount: unreadBy.get(id) ?? 0,
+			hasImportant: importantBy.has(id),
+		});
+	}
+	return { items, total: sorted.length };
+}
+
+export async function getEmailOrganizationWithSenders(
+	mailboxId: string,
+	organizationId: string,
+) {
+	const org = await db.emailOrganization.findFirst({
+		where: { id: organizationId, mailboxId },
+		include: {
+			senders: {
+				orderBy: { normalizedEmail: "asc" },
+				include: { _count: { select: { emails: true } } },
+			},
+			_count: { select: { emails: true } },
+		},
+	});
+	return org;
+}
+
+export async function listEmailSenders(
+	mailboxId: string,
+	opts: {
+		search?: string;
+		organizationId?: string;
+		limit: number;
+		offset: number;
+	},
+) {
+	const search = opts.search?.trim();
+	const where = {
+		mailboxId,
+		...(opts.organizationId ? { organizationId: opts.organizationId } : {}),
+		...(search
+			? {
+					OR: [
+						{
+							normalizedEmail: {
+								contains: search,
+								mode: "insensitive" as const,
+							},
+						},
+						{
+							displayName: {
+								contains: search,
+								mode: "insensitive" as const,
+							},
+						},
+						{
+							domain: {
+								contains: search,
+								mode: "insensitive" as const,
+							},
+						},
+					],
+				}
+			: {}),
+	};
+	const [rows, total] = await Promise.all([
+		db.emailSender.findMany({
+			where,
+			orderBy: [{ displayName: "asc" }, { normalizedEmail: "asc" }],
+			skip: opts.offset,
+			take: opts.limit,
+			include: {
+				organization: { select: { id: true, name: true, kind: true } },
+				_count: { select: { emails: true } },
+			},
+		}),
+		db.emailSender.count({ where }),
+	]);
+	return { rows, total };
+}
+
+/** Messages of one organization conversation, newest first (cursor = date). */
+export async function listConversationEmails(
+	mailboxId: string,
+	organizationId: string,
+	opts: { search?: string; before?: Date; limit: number },
+) {
+	const search = opts.search?.trim();
+	return db.email.findMany({
+		where: {
+			...visibleEmail(mailboxId),
+			organizationId,
+			...(opts.before ? { internalDate: { lt: opts.before } } : {}),
+			...(search
+				? {
+						OR: [
+							{
+								subject: {
+									contains: search,
+									mode: "insensitive",
+								},
+							},
+							{
+								snippet: {
+									contains: search,
+									mode: "insensitive",
+								},
+							},
+							{
+								aiSummary: {
+									contains: search,
+									mode: "insensitive",
+								},
+							},
+							{
+								bodyText: {
+									contains: search,
+									mode: "insensitive",
+								},
+							},
+						],
+					}
+				: {}),
+		},
+		orderBy: { internalDate: "desc" },
+		take: opts.limit,
+		select: {
+			id: true,
+			threadId: true,
+			from: true,
+			fromEmail: true,
+			to: true,
+			subject: true,
+			snippet: true,
+			aiSummary: true,
+			aiSummaryStatus: true,
+			isUnread: true,
+			isOutgoing: true,
+			labelIds: true,
+			internalDate: true,
+			senderIdentity: {
+				select: { displayName: true, normalizedEmail: true },
+			},
+		},
+	});
+}
+
+export async function listUnreadConversationEmailIds(
+	mailboxId: string,
+	organizationId: string,
+	limit: number,
+) {
+	const rows = await db.email.findMany({
+		where: {
+			...visibleEmail(mailboxId),
+			organizationId,
+			isUnread: true,
+		},
+		select: { id: true },
+		take: limit,
+	});
+	return rows.map((r) => r.id);
+}
+
+// ── AI summaries ────────────────────────────────────────────────────────────
+
+export async function getEmailsForSummary(mailboxId: string, ids: string[]) {
+	return db.email.findMany({
+		where: { mailboxId, id: { in: ids } },
+		select: {
+			id: true,
+			from: true,
+			subject: true,
+			bodyText: true,
+			bodyHtml: true,
+			snippet: true,
+			aiSummary: true,
+			aiSummaryStatus: true,
+		},
+	});
+}
+
+export async function saveEmailSummary(
+	mailboxId: string,
+	id: string,
+	result: {
+		summary: string | null;
+		status: "done" | "failed";
+		error?: string;
+	},
+) {
+	await db.email.updateMany({
+		where: { id, mailboxId },
+		data: {
+			aiSummary: result.summary,
+			aiSummaryStatus: result.status,
+			aiSummaryError: result.error ?? null,
+			aiSummarizedAt: new Date(),
+		},
+	});
+}
+
+export async function logAiProcessing(entry: {
+	mailboxId: string;
+	emailId?: string;
+	type: "summary" | "smart_reply";
+	status: "success" | "error";
+	error?: string;
+}) {
+	try {
+		await db.aiProcessingLog.create({
+			data: { ...entry, error: entry.error?.slice(0, 1000) },
+		});
+	} catch {
+		// Logging must never break the request it describes.
+	}
+}

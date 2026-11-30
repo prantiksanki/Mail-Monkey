@@ -1,0 +1,123 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mail_monkey/core/network/api_client.dart';
+import 'package:mail_monkey/core/security/token_store.dart';
+import 'package:mail_monkey/features/chats/chats_providers.dart';
+import 'package:mail_monkey/services/conversation_service.dart';
+
+import '../support/fake_http.dart';
+
+const _message = {
+  'id': 'm1',
+  'threadId': 't1',
+  'from': 'Google <no-reply@accounts.google.com>',
+  'fromEmail': 'no-reply@accounts.google.com',
+  'to': 'me@x.com',
+  'subject': 'Security alert',
+  'snippet': 'A new sign-in…',
+  'summary': null,
+  'summaryStatus': null,
+  'isUnread': true,
+  'isOutgoing': false,
+  'isImportant': true,
+  'date': '2026-11-29T10:00:00.000Z',
+  'senderName': 'Google',
+};
+
+void main() {
+  ApiClient apiWith(FakeAdapter adapter) => ApiClient(tokenStore: MemoryTokenStore('tok.sig'), dio: fakeDio(adapter));
+
+  test('lists organization conversations and parses rows', () async {
+    final adapter = FakeAdapter(
+      (_) => const FakeResponse(200, {
+        'conversations': [
+          {
+            'organizationId': 'o1',
+            'name': 'Google',
+            'kind': 'organization',
+            'domain': 'google.com',
+            'latestAt': '2026-11-29T10:00:00.000Z',
+            'latestEmailId': 'm1',
+            'latestSubject': 'Security alert',
+            'latestPreview': 'A new sign-in…',
+            'latestSummary': 'Someone signed in from Android.',
+            'latestIsOutgoing': false,
+            'totalCount': 5,
+            'unreadCount': 3,
+            'hasImportant': true,
+          },
+        ],
+        'total': 1,
+      }),
+    );
+    final page = await ConversationService(apiWith(adapter)).conversations('mb 1', search: 'goo');
+
+    final req = adapter.requests.single;
+    expect(req.path, '/mailboxes/mb%201/conversations');
+    expect(req.query, {'search': 'goo', 'limit': 30, 'offset': 0});
+    final c = page.items.single;
+    expect(c.name, 'Google');
+    expect(c.preview, 'Someone signed in from Android.');
+    expect(c.unreadCount, 3);
+    expect(c.isPerson, isFalse);
+  });
+
+  test('replies and smart replies hit the right endpoints', () async {
+    final adapter = FakeAdapter((r) {
+      if (r.path == '/ai/smart-replies') {
+        return const FakeResponse(200, {
+          'options': [
+            {'style': 'professional', 'label': 'Professional', 'body': 'Thanks — confirmed.'},
+            {'style': 'short', 'label': 'Short and formal', 'body': 'Confirmed.'},
+            {'style': 'friendly', 'label': 'Friendly', 'body': 'Works for me!'},
+          ],
+        });
+      }
+      return const FakeResponse(200, {'success': true});
+    });
+    final service = ConversationService(apiWith(adapter));
+
+    final options = await service.smartReplies('mb', messageId: 'm1', instruction: 'say yes');
+    expect(options.map((o) => o.label), ['Professional', 'Short and formal', 'Friendly']);
+    expect(adapter.requests.first.body, {'mailboxId': 'mb', 'messageId': 'm1', 'instruction': 'say yes'});
+
+    await service.reply('mb', messageId: 'm/1', body: 'Confirmed.');
+    expect(adapter.requests.last.path, '/mailboxes/mb/inbox/m%2F1/reply');
+    expect(adapter.requests.last.body, {'body': 'Confirmed.'});
+  });
+
+  test('a conversation fills in missing AI summaries after loading', () async {
+    final adapter = FakeAdapter((r) {
+      if (r.path == '/ai/summarize-emails') {
+        return const FakeResponse(200, {
+          'summaries': [
+            {'id': 'm1', 'summary': 'New Android sign-in.', 'status': 'done'},
+          ],
+        });
+      }
+      return const FakeResponse(200, {
+        'messages': [_message],
+        'hasMore': false,
+      });
+    });
+    final container = ProviderContainer(
+      overrides: [conversationServiceProvider.overrideWithValue(ConversationService(apiWith(adapter)))],
+    );
+    addTearDown(container.dispose);
+    const key = (mailboxId: 'mb', organizationId: 'o1', search: '');
+    final sub = container.listen(conversationProvider(key), (_, _) {});
+    addTearDown(sub.close);
+
+    final first = await container.read(conversationProvider(key).future);
+    expect(first.messages.single.needsSummary, isTrue);
+    expect(first.messages.single.isImportant, isTrue);
+
+    await pumpEventQueue();
+    final filled = container.read(conversationProvider(key)).value!;
+    expect(filled.messages.single.summary, 'New Android sign-in.');
+    expect(adapter.requests.where((r) => r.path == '/ai/summarize-emails').single.body, {
+      'mailboxId': 'mb',
+      'emailIds': ['m1'],
+    });
+  });
+}

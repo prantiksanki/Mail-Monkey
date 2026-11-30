@@ -27,8 +27,11 @@ import { EmailCitationCard } from "./EmailCitationCard";
 import { Markdown } from "./Markdown";
 
 /** Tool names that require an inline confirm/cancel card before executing. */
-const GATED_TOOL_NAMES = new Set([
+/** Assistant tools that pause for the user to confirm (needsApproval). */
+export const GATED_TOOL_NAMES = new Set([
 	"sendEmail",
+	"replyToEmail",
+	"archiveEmails",
 	"sendSavedDraft",
 	"scheduleEmail",
 	"deleteEmail",

@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/env.dart';
 import '../../shared/utils/format.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/state_views.dart';
 import '../settings/settings_providers.dart';
 
@@ -23,7 +22,6 @@ class AdminScreen extends StatelessWidget {
     length: 2,
     initialIndex: initialTab,
     child: Scaffold(
-      drawer: const AppDrawer(selected: 'admin'),
       appBar: AppBar(
         title: const Text('Admin'),
         bottom: const TabBar(tabs: [Tab(text: 'Users'), Tab(text: 'Organizations')]),
