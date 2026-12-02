@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Mail Monkey shows what you say while you talk to the voice assistant.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Mail Monkey uses the microphone when you dictate an email with voice compose.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

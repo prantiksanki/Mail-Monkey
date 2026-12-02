@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mail_monkey/core/network/api_client.dart';
 import 'package:mail_monkey/core/security/token_store.dart';
 import 'package:mail_monkey/features/chats/chats_providers.dart';
+import 'package:mail_monkey/services/ai_service.dart';
 import 'package:mail_monkey/services/conversation_service.dart';
 
 import '../support/fake_http.dart';
@@ -144,6 +145,46 @@ void main() {
     final bytes = await service.attachment('mb', 'm1', 'att/1');
     expect(adapter.requests.last.path, '/mailboxes/mb/conversation-messages/m1/attachments/att%2F1');
     expect(bytes, [0x68, 0x69, 0x3f]);
+  });
+
+  test('saved contacts: list, add, edit and delete', () async {
+    final adapter = FakeAdapter((r) {
+      if (r.method == 'GET') {
+        return const FakeResponse(200, {
+          'contacts': [
+            {'id': 'c1', 'name': 'Sanyam Goyal', 'email': 'sanyam@x.com', 'updatedAt': '2026-12-03T00:00:00.000Z'},
+          ],
+          'total': 1,
+        });
+      }
+      return const FakeResponse(200, {'success': true});
+    });
+    final service = ConversationService(apiWith(adapter));
+
+    final page = await service.savedContacts(search: 'sanyam');
+    expect(page.contacts.single.email, 'sanyam@x.com');
+    expect(adapter.requests.last.path, '/saved-contacts');
+    expect(adapter.requests.last.query, {'search': 'sanyam', 'limit': 50, 'offset': 0});
+
+    await service.saveContact(name: 'Sanyam Goyal', email: 'sanyam@x.com');
+    expect(adapter.requests.last.path, '/saved-contacts');
+    expect(adapter.requests.last.body, {'name': 'Sanyam Goyal', 'email': 'sanyam@x.com'});
+
+    await service.saveContact(id: 'c1', name: 'Sanyam G', email: 'sanyam@x.com');
+    expect(adapter.requests.last.path, '/saved-contacts/c1');
+
+    await service.deleteContact('c1');
+    expect(adapter.requests.last.path, '/saved-contacts/c1/delete');
+  });
+
+  test('a drafted email can be rewritten in a tone', () async {
+    final adapter = FakeAdapter(
+      (_) => const FakeResponse(200, {'tone': 'friendly', 'subject': 'Hi!', 'body': 'Hey, see you at 5!'}),
+    );
+    final result = await AiService(apiWith(adapter)).rewriteEmail(tone: 'friendly', subject: 'Hi', body: 'See you at 5.');
+    expect(adapter.requests.single.path, '/ai/rewrite-email');
+    expect(adapter.requests.single.body, {'tone': 'friendly', 'subject': 'Hi', 'body': 'See you at 5.'});
+    expect(result.body, 'Hey, see you at 5!');
   });
 
   test('a conversation fills in missing AI summaries after loading', () async {

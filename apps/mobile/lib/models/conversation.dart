@@ -367,3 +367,15 @@ class SmartReplyOption {
     body: readString(json, 'body'),
   );
 }
+
+/// A name ↔ email entry in the user's address book.
+class SavedContact {
+  const SavedContact({required this.id, required this.name, required this.email});
+
+  final String id;
+  final String name;
+  final String email;
+
+  factory SavedContact.fromJson(JsonMap json) =>
+      SavedContact(id: readString(json, 'id'), name: readString(json, 'name'), email: readString(json, 'email'));
+}

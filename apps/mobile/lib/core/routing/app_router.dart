@@ -102,7 +102,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.creator, builder: (_, _) => const CreatorScreen()),
       GoRoute(
         path: Routes.directory,
-        builder: (_, state) => DirectoryScreen(initialTab: state.uri.queryParameters['view'] == 'blocked' ? 2 : 0),
+        builder: (_, state) => DirectoryScreen(initialTab: state.uri.queryParameters['view'] == 'blocked' ? 3 : 0),
       ),
       GoRoute(path: Routes.profile, builder: (_, _) => const ProfileScreen()),
       GoRoute(path: Routes.newChat, builder: (_, _) => const NewChatScreen()),

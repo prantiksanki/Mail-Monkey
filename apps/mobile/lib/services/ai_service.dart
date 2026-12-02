@@ -113,6 +113,7 @@ class AiService {
     required String conversationId,
     required List<ChatMessage> messages,
     String? timeZone,
+    Map<String, Map<String, String>>? toolEdits,
     CancelToken? cancelToken,
   }) => _chunks(
     _api.postSse(
@@ -123,9 +124,22 @@ class AiService {
         'conversationId': conversationId,
         'messages': messages.map((m) => m.toJson()).toList(),
         'timeZone': ?timeZone,
+        // The user's edits to drafted emails, by tool-call id.
+        if (toolEdits != null && toolEdits.isNotEmpty) 'toolEdits': toolEdits,
       },
     ),
   );
+
+  /// Rewrites a drafted email in [tone] (professional, friendly, formal,
+  /// concise, detailed). Sends nothing.
+  Future<({String subject, String body})> rewriteEmail({
+    required String tone,
+    required String subject,
+    required String body,
+  }) async {
+    final data = asMap(await _api.post('/ai/rewrite-email', body: {'tone': tone, 'subject': subject, 'body': body}));
+    return (subject: readString(data, 'subject'), body: readString(data, 'body'));
+  }
 
   /// Streams the rules assistant's reply (proposes rules via `proposeRule`).
   Stream<JsonMap> rulesAssistant({

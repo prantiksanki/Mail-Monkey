@@ -62,6 +62,7 @@ model User {
   members              Member[]
   twofactors           TwoFactor[]
   mailbox              Mailbox[]
+  savedContacts        SavedContact[]
   notifications        Notification[]
   aiConversations      AiConversation[]
   reminders            Reminder[]
@@ -1082,4 +1083,22 @@ model BlockedSender {
 
   @@unique([mailboxId, email])
   @@map("blocked_sender")
+}
+
+/// A person the user saved by name (their address book), so the assistant can
+/// resolve "send mail to Sanyam Goyal" to an address. Per user, shared by all
+/// of the user's mailboxes.
+model SavedContact {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  /// Lower-cased address.
+  email     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, email])
+  @@index([userId])
+  @@map("saved_contact")
 }

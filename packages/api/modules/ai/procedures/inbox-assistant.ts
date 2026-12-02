@@ -16,6 +16,7 @@ import {
 	createScheduledEmail,
 	createSnoozedEmail,
 	deleteEmail,
+	findContactsByName,
 	findUnansweredThreads,
 	getActiveReminders,
 	getActiveSnoozedEmails,
@@ -72,6 +73,7 @@ import {
 } from "../../mailboxes/lib/zoom-client";
 import { resolveUserPlan } from "../../payments/lib/resolve-plan";
 import {
+	applyDraftEdit,
 	applyLabelToEmailInput,
 	archiveEmailInput,
 	archiveEmailsInput,
@@ -84,6 +86,7 @@ import {
 	createMeetingInput,
 	createReminderInput,
 	deleteEmailInput,
+	findContactInput,
 	findUnansweredInput,
 	getCalendarInput,
 	markEmailReadInput,
@@ -96,6 +99,7 @@ import {
 	sendEmailInput,
 	sendSavedDraftInput,
 	snoozeEmailInput,
+	toolEditsInput,
 	trashEmailInput,
 } from "./inbox-assistant.prompt";
 
@@ -144,10 +148,14 @@ export const inboxAssistant = protectedProcedure
 			// the server's — otherwise relative dates can land on the wrong
 			// calendar day near midnight when the two differ.
 			timeZone: z.string().optional(),
+			// Edits the user made to a drafted email on its confirmation card
+			// (keyed by tool-call id), applied when that send is approved.
+			toolEdits: toolEditsInput,
 		}),
 	)
 	.handler(async ({ input, context }) => {
-		const { mailboxId, conversationId, messages, timeZone } = input;
+		const { mailboxId, conversationId, messages, timeZone, toolEdits } =
+			input;
 
 		// The assistant spends AI quota, so enforce the plan here and not only in
 		// the UI — a direct API call must not bypass the paywall.
@@ -246,6 +254,28 @@ export const inboxAssistant = protectedProcedure
 			stopWhen: stepCountIs(6),
 			tools: {
 				// ── Read-only data tools (server-executed) ──────────────────
+				findContact: tool({
+					description:
+						"Find a person's email address by name: the user's saved contacts first, then everyone they have exchanged email with (with how many emails and when last). Use before sending to a name.",
+					inputSchema: findContactInput,
+					execute: async ({ name }) => {
+						const matches = await findContactsByName(
+							context.user.id,
+							mailboxId,
+							name,
+						);
+						return {
+							matches: matches.map((m) => ({
+								name: m.name,
+								email: m.email,
+								source: m.source,
+								emailCount: m.emailCount,
+								lastEmailAt:
+									m.lastEmailAt?.toISOString() ?? null,
+							})),
+						};
+					},
+				}),
 				searchEmails: tool({
 					description:
 						"Search or list the user's emails. Returns lightweight summaries (no bodies); use readEmail for full content. Each summary's id is what you pass to citeEmails.",
@@ -834,7 +864,11 @@ export const inboxAssistant = protectedProcedure
 						"Send an email now. IRREVERSIBLE — the user will see a confirmation card before this actually sends; call this once you have a resolved recipient, subject and body.",
 					inputSchema: sendEmailInput,
 					needsApproval: true,
-					execute: async ({ to, cc, bcc, subject, body }) => {
+					execute: async (draft, { toolCallId }) => {
+						const { to, cc, bcc, subject, body } = applyDraftEdit(
+							draft,
+							toolEdits?.[toolCallId],
+						);
 						const { messageId } = await sendEmailForMailbox(
 							mailbox.provider,
 							{
@@ -847,7 +881,7 @@ export const inboxAssistant = protectedProcedure
 								body,
 							},
 						);
-						return { success: true, messageId };
+						return { success: true, messageId, to, subject, body };
 					},
 				}),
 				archiveEmails: tool({
@@ -897,7 +931,11 @@ export const inboxAssistant = protectedProcedure
 						"Reply to a received email inside its original conversation thread. IRREVERSIBLE — the user sees a confirmation card with the reply before it is sent.",
 					inputSchema: replyToEmailInput,
 					needsApproval: true,
-					execute: async ({ emailId, body }) => {
+					execute: async (draft, { toolCallId }) => {
+						const { emailId, body } = applyDraftEdit(
+							draft,
+							toolEdits?.[toolCallId],
+						);
 						const localEmail = await getEmailById(
 							mailboxId,
 							emailId,
@@ -919,7 +957,11 @@ export const inboxAssistant = protectedProcedure
 							body,
 							mailbox.email,
 						);
-						return { success: true, threadId: localEmail.threadId };
+						return {
+							success: true,
+							threadId: localEmail.threadId,
+							body,
+						};
 					},
 				}),
 				sendSavedDraft: tool({
@@ -954,14 +996,9 @@ export const inboxAssistant = protectedProcedure
 						"Schedule an email to send later at an absolute time. IRREVERSIBLE once due — the user will see a confirmation card before this is queued.",
 					inputSchema: scheduleEmailInput,
 					needsApproval: true,
-					execute: async ({
-						to,
-						cc,
-						bcc,
-						subject,
-						body,
-						scheduledAt,
-					}) => {
+					execute: async (draft, { toolCallId }) => {
+						const { to, cc, bcc, subject, body, scheduledAt } =
+							applyDraftEdit(draft, toolEdits?.[toolCallId]);
 						const at = new Date(scheduledAt);
 						if (at.getTime() <= Date.now() - 60_000) {
 							return {
@@ -982,6 +1019,9 @@ export const inboxAssistant = protectedProcedure
 							success: true as const,
 							id: scheduled.id,
 							scheduledAt: scheduled.scheduledAt.toISOString(),
+							to,
+							subject,
+							body,
 						};
 					},
 				}),

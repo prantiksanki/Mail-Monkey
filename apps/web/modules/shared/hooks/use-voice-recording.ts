@@ -60,6 +60,8 @@ export type RecordingState = "idle" | "recording" | "transcribing";
 export function useVoiceRecording(
 	onTranscript: (text: string) => void,
 	endpoint: "authenticated" | "public" | "anonymous" = "authenticated",
+	/** Called instead of the default error toast when transcription fails. */
+	onTranscribeError?: (message: string) => void,
 ) {
 	const [recordingState, setRecordingState] =
 		useState<RecordingState>("idle");
@@ -136,11 +138,15 @@ export function useVoiceRecording(
 							});
 			onTranscript(text);
 		} catch (err) {
-			toast.error(
+			const message =
 				err instanceof Error
 					? err.message
-					: "Could not transcribe the recording",
-			);
+					: "Could not transcribe the recording";
+			if (onTranscribeError) {
+				onTranscribeError(message);
+			} else {
+				toast.error(message);
+			}
 		} finally {
 			setRecordingState("idle");
 		}

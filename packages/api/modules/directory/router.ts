@@ -19,6 +19,12 @@ import {
 	listSenders,
 	markConversationRead,
 } from "./procedures/conversations";
+import {
+	createSavedContact,
+	deleteSavedContactProcedure,
+	listSavedContactsProcedure,
+	updateSavedContactProcedure,
+} from "./procedures/saved-contacts";
 
 export const directoryRouter = {
 	conversations: listConversations,
@@ -36,4 +42,10 @@ export const directoryRouter = {
 	messageDetails: getMessageDetails,
 	attachment: getMessageAttachment,
 	forward: forwardMessage,
+	savedContacts: {
+		list: listSavedContactsProcedure,
+		create: createSavedContact,
+		update: updateSavedContactProcedure,
+		remove: deleteSavedContactProcedure,
+	},
 };

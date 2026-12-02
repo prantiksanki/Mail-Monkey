@@ -20,6 +20,7 @@ export * from "./reminders";
 export * from "./rule-backfill-runs";
 export * from "./rule-execution-log";
 export * from "./rules";
+export * from "./saved-contacts";
 export * from "./scheduled-emails";
 export * from "./snoozed-emails";
 export * from "./telegram";

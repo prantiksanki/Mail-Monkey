@@ -8,6 +8,8 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+import 'package:speech_to_text/speech_recognition_result.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
 import '../../core/routing/routes.dart';
 import '../../models/ai_chat.dart';
@@ -15,6 +17,7 @@ import '../../shared/widgets/state_views.dart';
 import '../ai/ai_providers.dart';
 import '../ai/chat_controller.dart';
 import '../mail/mail_providers.dart';
+import 'email_draft_card.dart';
 
 const _maxRecording = Duration(seconds: 60);
 
@@ -53,7 +56,14 @@ class VoiceAssistantScreen extends ConsumerStatefulWidget {
 
 class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> with SingleTickerProviderStateMixin {
   final _recorder = AudioRecorder();
+  final _speech = SpeechToText();
   final _tts = FlutterTts();
+  // null = not checked yet; false = no on-device recognizer (use recording).
+  bool? _speechAvailable;
+  bool _usingSpeech = false;
+  bool _speechFinished = false;
+  // The user's edits to drafted emails, by tool-call id (sent with approval).
+  final Map<String, Map<String, String>> _toolEdits = {};
   late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(seconds: 1))
     ..repeat(reverse: true);
   ChatController? _chat;
@@ -75,6 +85,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
 
   @override
   void dispose() {
+    unawaited(_speech.cancel());
     _limit?.cancel();
     _pulse.dispose();
     unawaited(_tts.stop());
@@ -101,10 +112,59 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
 
   Future<void> _toggleMic() async {
     if (_phase == _Phase.listening) {
-      await _stopAndSend();
+      if (_usingSpeech) {
+        await _speech.stop(); // The final result arrives via _onSpeech.
+      } else {
+        await _stopAndSend();
+      }
       return;
     }
     await _tts.stop();
+    // Prefer the on-device recognizer: it shows the words live while the
+    // user speaks. Fall back to recording + server transcription.
+    _speechAvailable ??= await _speech.initialize(
+      onStatus: (status) {
+        if ((status == 'done' || status == 'notListening') && _usingSpeech) {
+          unawaited(_finishSpeech());
+        }
+      },
+      onError: (error) {
+        if (!_usingSpeech) return;
+        // Silence is normal ("didn't catch that"); anything else means the
+        // on-device recognizer can't be used here — fall back to recording.
+        const silence = {'error_no_match', 'error_speech_timeout'};
+        if (!silence.contains(error.errorMsg) && _heard.trim().isEmpty) {
+          _speechAvailable = false;
+          _usingSpeech = false;
+          _speechFinished = true;
+          if (mounted) {
+            setState(() => _phase = _Phase.idle);
+            showMessage(context, "Live captions aren't available on this device — tap the mic again to record instead.");
+          }
+          return;
+        }
+        unawaited(_finishSpeech());
+      },
+    );
+    if (_speechAvailable!) {
+      _usingSpeech = true;
+      _speechFinished = false;
+      setState(() {
+        _heard = '';
+        _phase = _Phase.listening;
+      });
+      await _speech.listen(
+        onResult: _onSpeech,
+        listenOptions: SpeechListenOptions(
+          partialResults: true,
+          cancelOnError: true,
+          listenFor: _maxRecording,
+          pauseFor: const Duration(seconds: 4),
+        ),
+      );
+      return;
+    }
+    _usingSpeech = false;
     if (!await _recorder.hasPermission()) {
       if (mounted) showMessage(context, 'Microphone permission is needed to talk to the assistant.', error: true);
       return;
@@ -114,6 +174,33 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
     await _recorder.start(const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1), path: _path!);
     setState(() => _phase = _Phase.listening);
     _limit = Timer(_maxRecording, () => unawaited(_stopAndSend()));
+  }
+
+  void _onSpeech(SpeechRecognitionResult result) {
+    if (!mounted) return;
+    setState(() => _heard = result.recognizedWords);
+    if (result.finalResult) unawaited(_finishSpeech());
+  }
+
+  /// Sends what the recognizer heard (once per listening session).
+  Future<void> _finishSpeech() async {
+    if (_speechFinished || !mounted) return;
+    _speechFinished = true;
+    _usingSpeech = false;
+    final text = _heard.trim();
+    if (text.isEmpty) {
+      showMessage(context, "I didn't catch that — try again.");
+      setState(() => _phase = _Phase.idle);
+      return;
+    }
+    try {
+      await _ask(text);
+    } on Exception catch (e) {
+      if (mounted) {
+        showMessage(context, errorMessage(e), error: true);
+        setState(() => _phase = _Phase.idle);
+      }
+    }
   }
 
   Future<void> _stopAndSend() async {
@@ -160,6 +247,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
           conversationId: _conversationId!,
           messages: messages,
           timeZone: timeZone,
+          toolEdits: _toolEdits,
           cancelToken: cancel,
         ),
       )..addListener(_onChat);
@@ -191,7 +279,11 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
   }
 
   Future<void> _stop() async {
-    if (_phase == _Phase.listening) {
+    if (_phase == _Phase.listening && _usingSpeech) {
+      _speechFinished = true;
+      _usingSpeech = false;
+      await _speech.cancel();
+    } else if (_phase == _Phase.listening) {
       _limit?.cancel();
       await _recorder.stop();
       _deleteRecording();
@@ -255,7 +347,21 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
                     ),
                     if (_heard.isNotEmpty) ...[
                       const SizedBox(height: 16),
-                      Text('“$_heard”', textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+                      // Live while listening: the words appear as they are understood.
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _phase == _Phase.listening ? _heard : '“$_heard”',
+                          textAlign: TextAlign.center,
+                          style: _phase == _Phase.listening
+                              ? theme.textTheme.titleLarge
+                              : theme.textTheme.bodyLarge,
+                        ),
+                      ),
+                    ] else if (_phase == _Phase.listening && _usingSpeech) ...[
+                      const SizedBox(height: 16),
+                      Text('Say something like "Send a mail to Sanyam Goyal…"',
+                          textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
                     ],
                     if (reply.isNotEmpty) ...[
                       const SizedBox(height: 16),
@@ -274,13 +380,29 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
                     ],
                     for (final tool in approvals) ...[
                       const SizedBox(height: 12),
-                      _ApprovalCard(
-                        tool: tool,
-                        onAnswer: (approved) {
-                          final id = tool.approvalId;
-                          if (id != null) unawaited(chat!.answerApproval(id, approved: approved));
-                        },
-                      ),
+                      if (editableDraftTools.contains(tool.name))
+                        EmailDraftCard(
+                          key: ValueKey(tool.toolCallId),
+                          tool: tool,
+                          onCancel: () {
+                            final id = tool.approvalId;
+                            if (id != null) unawaited(chat!.answerApproval(id, approved: false));
+                          },
+                          onSend: (edit) {
+                            final id = tool.approvalId;
+                            if (id == null) return;
+                            if (edit.isNotEmpty && tool.toolCallId.isNotEmpty) _toolEdits[tool.toolCallId] = edit;
+                            unawaited(chat!.answerApproval(id, approved: true));
+                          },
+                        )
+                      else
+                        _ApprovalCard(
+                          tool: tool,
+                          onAnswer: (approved) {
+                            final id = tool.approvalId;
+                            if (id != null) unawaited(chat!.answerApproval(id, approved: approved));
+                          },
+                        ),
                     ],
                   ],
                 ),
