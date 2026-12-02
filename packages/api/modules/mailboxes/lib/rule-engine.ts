@@ -255,7 +255,7 @@ async function processMailboxMessages(mailbox: {
 	await updateMailboxHistoryId(mailbox.id, latestHistoryId);
 }
 
-async function processMessages(mailbox: {
+export async function processMessages(mailbox: {
 	id: string;
 	email: string;
 	accountId: string;

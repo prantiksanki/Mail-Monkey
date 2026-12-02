@@ -2,12 +2,25 @@
 
 import { cn } from "@repo/ui";
 import { Button } from "@repo/ui/components/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@repo/ui/components/dropdown-menu";
 import { Input } from "@repo/ui/components/input";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { Spinner } from "@repo/ui/components/spinner";
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	ArrowLeftIcon,
+	BanIcon,
+	ChevronDownIcon,
 	ExternalLinkIcon,
+	ForwardIcon,
+	MoreVerticalIcon,
+	PencilIcon,
 	ReplyIcon,
 	SearchIcon,
 	SparklesIcon,
@@ -15,10 +28,12 @@ import {
 	XIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
 	Fragment,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -29,17 +44,24 @@ import {
 	useActiveMailboxId,
 	useAutoSummaries,
 	useConversationMessagesQuery,
+	useInfiniteScrollTrigger,
 	useMarkConversationReadMutation,
 	useOrganizationQuery,
 } from "../lib/conversations-api";
 import { formatDayLabel, formatTime } from "../lib/format";
+import {
+	BlockSenderDialog,
+	ForwardDialog,
+	RenameDialog,
+} from "./ConversationDialogs";
+import { EmailDetailsSheet } from "./EmailDetailsSheet";
 import { OrgAvatar } from "./OrgAvatar";
-import { OriginalEmailDialog } from "./OriginalEmailDialog";
 import { SmartReplyComposer } from "./SmartReplyComposer";
 
 /**
  * One organization conversation, WhatsApp-style. Every bubble is a real
  * email that keeps its own provider thread; replies go to that thread.
+ * Double-click a bubble (or use its ⋮ menu) for the original email.
  */
 export function ConversationView({
 	organizationId,
@@ -47,14 +69,24 @@ export function ConversationView({
 	organizationId: string;
 }) {
 	const mailboxId = useActiveMailboxId();
+	const router = useRouter();
 	const queryClient = useQueryClient();
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const [search, setSearch] = useState("");
 	const [openEmailId, setOpenEmailId] = useState<string | null>(null);
 	const [replyTargetId, setReplyTargetId] = useState<string | null>(null);
+	const [forwarding, setForwarding] = useState<{
+		id: string;
+		subject: string;
+	} | null>(null);
+	const [renaming, setRenaming] = useState(false);
+	const [blocking, setBlocking] = useState(false);
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const stickToBottom = useRef(true);
+	// Scroll height before loading older emails, to keep the view in place.
+	const restoreFrom = useRef<number | null>(null);
+	const [atBottomOnce, setAtBottomOnce] = useState(false);
 
 	useEffect(() => {
 		const t = setTimeout(() => setSearch(query.trim()), 300);
@@ -70,13 +102,12 @@ export function ConversationView({
 	const markRead = useMarkConversationReadMutation(mailboxId);
 
 	// Server pages are newest-first; the chat reads oldest → newest.
-	const messages = useMemo(
-		() =>
-			(messagesQuery.data?.pages.flatMap((p) => p.messages) ?? [])
-				.slice()
-				.reverse(),
-		[messagesQuery.data],
-	);
+	const messages = useMemo(() => {
+		const seen = new Set<string>();
+		return (messagesQuery.data?.pages.flatMap((p) => p.messages) ?? [])
+			.filter((m) => !seen.has(m.id) && seen.add(m.id))
+			.reverse();
+	}, [messagesQuery.data]);
 
 	const refreshMessages = useCallback(() => {
 		queryClient.invalidateQueries({
@@ -89,7 +120,8 @@ export function ConversationView({
 	}, [queryClient, mailboxId, organizationId, search]);
 	useAutoSummaries(mailboxId, messages, refreshMessages);
 
-	// Opening the conversation marks it read (provider + local), once.
+	// Opening the conversation marks every unread email read — locally at once,
+	// and in the provider (Gmail UNREAD label removed) in the background.
 	const markedFor = useRef<string | null>(null);
 	const hasUnread = messages.some((m) => m.isUnread && !m.isOutgoing);
 	useEffect(() => {
@@ -99,22 +131,70 @@ export function ConversationView({
 		}
 	}, [mailboxId, hasUnread, organizationId, markRead, refreshMessages]);
 
-	// Keep the newest message in view unless the user scrolled up.
-	useEffect(() => {
+	// Keep the newest message in view unless the user scrolled up; after older
+	// emails load at the top, keep the same message under the user's eyes.
+	useLayoutEffect(() => {
 		const el = scrollRef.current;
-		if (el && stickToBottom.current) {
+		if (!el || messages.length === 0) {
+			return;
+		}
+		if (restoreFrom.current !== null) {
+			el.scrollTop += el.scrollHeight - restoreFrom.current;
+			restoreFrom.current = null;
+		} else if (stickToBottom.current) {
 			el.scrollTop = el.scrollHeight;
+			setAtBottomOnce(true);
 		}
 	}, [messages.length]);
+
+	const loadOlderRef = useInfiniteScrollTrigger(
+		() => {
+			const el = scrollRef.current;
+			if (
+				!el ||
+				!messagesQuery.hasNextPage ||
+				messagesQuery.isFetchingNextPage
+			) {
+				return;
+			}
+			restoreFrom.current = el.scrollHeight;
+			stickToBottom.current = false;
+			messagesQuery.fetchNextPage();
+		},
+		atBottomOnce && !!messagesQuery.hasNextPage,
+		"200px",
+	);
 
 	const latestIncoming =
 		[...messages].reverse().find((m) => !m.isOutgoing) ?? null;
 	const replyTarget =
 		messages.find((m) => m.id === replyTargetId) ?? latestIncoming;
 
+	const startReply = (id: string) => {
+		setReplyTargetId(id);
+		// The composer sits at the bottom; bring it (and the latest mail) in view.
+		const el = scrollRef.current;
+		if (el) {
+			el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+		}
+	};
+
+	const senders =
+		org.data?.senders
+			.filter((s) => !s.isBlocked)
+			.map((s) => ({
+				email: s.email,
+				name: s.customName || s.displayName || s.email,
+			})) ?? [];
+	// Preselect whoever sent the latest incoming email.
+	const latestSender = latestIncoming?.fromEmail.toLowerCase();
+	senders.sort((a, b) =>
+		a.email === latestSender ? -1 : b.email === latestSender ? 1 : 0,
+	);
+
 	return (
 		<div className="flex h-full flex-col">
-			<header className="flex items-center gap-3 border-b bg-card px-3 py-2.5 sm:px-4">
+			<header className="flex items-center gap-2 border-b bg-card px-2 py-2.5 sm:gap-3 sm:px-4">
 				<Button
 					variant="ghost"
 					size="icon"
@@ -136,9 +216,11 @@ export function ConversationView({
 					</p>
 					<p className="truncate text-muted-foreground text-xs">
 						{org.data
-							? (org.data.domain ??
-								org.data.senders[0]?.email ??
-								`${org.data.emailCount} emails`)
+							? org.data.customName
+								? org.data.originalName
+								: (org.data.domain ??
+									org.data.senders[0]?.email ??
+									`${org.data.emailCount} emails`)
 							: " "}
 					</p>
 				</div>
@@ -159,6 +241,35 @@ export function ConversationView({
 						<SearchIcon className="size-5" />
 					)}
 				</Button>
+				<DropdownMenu>
+					<DropdownMenuTrigger asChild>
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label="Conversation options"
+						>
+							<MoreVerticalIcon className="size-5" />
+						</Button>
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="end" className="w-52">
+						<DropdownMenuItem
+							disabled={!org.data}
+							onSelect={() => setRenaming(true)}
+						>
+							<PencilIcon className="mr-2 size-4" />
+							Rename contact
+						</DropdownMenuItem>
+						<DropdownMenuSeparator />
+						<DropdownMenuItem
+							disabled={senders.length === 0}
+							onSelect={() => setBlocking(true)}
+							className="text-destructive focus:text-destructive"
+						>
+							<BanIcon className="mr-2 size-4" />
+							Block sender
+						</DropdownMenuItem>
+					</DropdownMenuContent>
+				</DropdownMenu>
 			</header>
 			{searchOpen && (
 				<div className="border-b bg-card px-4 py-2">
@@ -181,26 +292,32 @@ export function ConversationView({
 				}}
 				className="flex-1 overflow-y-auto bg-muted/30 px-3 py-4 sm:px-6"
 			>
-				{messagesQuery.hasNextPage && (
-					<div className="mb-4 flex justify-center">
+				{/* Scrolling up to here loads earlier emails automatically. */}
+				<div ref={loadOlderRef} className="flex h-6 justify-center">
+					{messagesQuery.isFetchingNextPage && (
+						<Spinner className="size-5 text-muted-foreground" />
+					)}
+					{messagesQuery.isFetchNextPageError && (
 						<Button
-							variant="outline"
+							variant="link"
 							size="sm"
-							onClick={() => {
-								stickToBottom.current = false;
-								messagesQuery.fetchNextPage();
-							}}
-							loading={messagesQuery.isFetchingNextPage}
+							onClick={() => messagesQuery.fetchNextPage()}
 						>
-							Load earlier emails
+							Couldn't load earlier emails — retry
 						</Button>
-					</div>
-				)}
+					)}
+				</div>
 				{messagesQuery.isLoading ? (
 					<BubbleSkeleton />
 				) : messagesQuery.isError ? (
 					<p className="py-10 text-center text-muted-foreground text-sm">
-						Couldn't load this conversation.
+						Couldn't load this conversation.{" "}
+						<Button
+							variant="link"
+							onClick={() => messagesQuery.refetch()}
+						>
+							Try again
+						</Button>
 					</p>
 				) : messages.length === 0 ? (
 					<p className="py-10 text-center text-muted-foreground text-sm">
@@ -229,7 +346,13 @@ export function ConversationView({
 										onReply={
 											m.isOutgoing
 												? undefined
-												: () => setReplyTargetId(m.id)
+												: () => startReply(m.id)
+										}
+										onForward={() =>
+											setForwarding({
+												id: m.id,
+												subject: m.subject,
+											})
 										}
 									/>
 								</Fragment>
@@ -247,10 +370,45 @@ export function ConversationView({
 				}
 			/>
 
-			<OriginalEmailDialog
+			<EmailDetailsSheet
 				mailboxId={mailboxId}
 				messageId={openEmailId}
 				onClose={() => setOpenEmailId(null)}
+				onReply={startReply}
+				onForward={setForwarding}
+			/>
+			<ForwardDialog
+				mailboxId={mailboxId}
+				message={forwarding}
+				onClose={() => setForwarding(null)}
+			/>
+			<RenameDialog
+				mailboxId={mailboxId}
+				target={
+					renaming && org.data
+						? {
+								organizationId: org.data.id,
+								currentName: org.data.customName ?? "",
+								originalName: org.data.originalName,
+								email:
+									org.data.kind === "person"
+										? org.data.senders[0]?.email
+										: undefined,
+							}
+						: null
+				}
+				onClose={() => setRenaming(false)}
+			/>
+			<BlockSenderDialog
+				mailboxId={mailboxId}
+				senders={blocking ? senders : null}
+				onClose={() => setBlocking(false)}
+				onBlocked={() => {
+					// A person conversation is gone once its only sender is blocked.
+					if (senders.length <= 1) {
+						router.push("/app/chats");
+					}
+				}}
 			/>
 		</div>
 	);
@@ -261,11 +419,13 @@ function MessageBubble({
 	selected,
 	onOpen,
 	onReply,
+	onForward,
 }: {
 	message: ConversationMessage;
 	selected: boolean;
 	onOpen: () => void;
 	onReply?: () => void;
+	onForward: () => void;
 }) {
 	const text = m.summary || m.snippet || "(no preview)";
 	return (
@@ -275,18 +435,46 @@ function MessageBubble({
 				m.isOutgoing ? "justify-end" : "justify-start",
 			)}
 		>
-			{/* biome-ignore lint/a11y/noStaticElementInteractions: double-click is a shortcut; the "Open email" button below is the accessible action */}
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: double-click is a shortcut; the ⋮ menu offers the same actions accessibly */}
 			<div
 				onDoubleClick={onOpen}
 				title="Double-click to open the original email"
 				className={cn(
-					"group relative max-w-[85%] rounded-2xl px-3.5 py-2.5 shadow-sm sm:max-w-[70%]",
+					"group relative max-w-[85%] rounded-2xl py-2.5 pr-9 pl-3.5 shadow-sm sm:max-w-[70%]",
 					m.isOutgoing
 						? "rounded-br-sm bg-primary/10 text-foreground"
 						: "rounded-bl-sm border bg-card",
 					selected && !m.isOutgoing && "ring-2 ring-primary/40",
 				)}
 			>
+				<DropdownMenu>
+					<DropdownMenuTrigger asChild>
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label="Message options"
+							className="absolute top-1 right-1 size-7 text-muted-foreground opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
+						>
+							<ChevronDownIcon className="size-4" />
+						</Button>
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="end" className="w-44">
+						{onReply && (
+							<DropdownMenuItem onSelect={onReply}>
+								<ReplyIcon className="mr-2 size-4" />
+								Reply
+							</DropdownMenuItem>
+						)}
+						<DropdownMenuItem onSelect={onOpen}>
+							<ExternalLinkIcon className="mr-2 size-4" />
+							Open email
+						</DropdownMenuItem>
+						<DropdownMenuItem onSelect={onForward}>
+							<ForwardIcon className="mr-2 size-4" />
+							Forward
+						</DropdownMenuItem>
+					</DropdownMenuContent>
+				</DropdownMenu>
 				{!m.isOutgoing && (
 					<p className="mb-0.5 truncate font-medium text-primary text-xs">
 						{m.senderName || m.fromEmail}
@@ -315,28 +503,8 @@ function MessageBubble({
 						Summarizing…
 					</p>
 				)}
-				<div className="mt-1.5 flex items-center justify-end gap-1">
-					<Button
-						variant="ghost"
-						size="sm"
-						className="h-7 px-2 text-xs"
-						onClick={onOpen}
-					>
-						<ExternalLinkIcon className="mr-1 size-3.5" />
-						Open email
-					</Button>
-					{onReply && (
-						<Button
-							variant="ghost"
-							size="sm"
-							className="h-7 px-2 text-xs"
-							onClick={onReply}
-						>
-							<ReplyIcon className="mr-1 size-3.5" />
-							Reply
-						</Button>
-					)}
-					<span className="ml-1 text-[11px] text-muted-foreground">
+				<div className="mt-1 flex items-center justify-end gap-1.5">
+					<span className="text-[11px] text-muted-foreground">
 						{formatTime(m.date)}
 					</span>
 					{m.isUnread && !m.isOutgoing && (

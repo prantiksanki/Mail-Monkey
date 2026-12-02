@@ -14,6 +14,7 @@ import '../../features/bills/bill_detail_screen.dart';
 import '../../features/chats/chats_screen.dart';
 import '../../features/chats/conversation_screen.dart';
 import '../../features/chats/directory_screen.dart';
+import '../../features/chats/new_chat_screen.dart';
 import '../../features/bills/bills_screen.dart';
 import '../../features/creator/bookings_screen.dart';
 import '../../features/creator/creator_screen.dart';
@@ -92,11 +93,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state, child) => HomeShell(location: state.matchedLocation, child: child),
         routes: [
           GoRoute(path: Routes.home, builder: (_, _) => const ChatsScreen()),
-          GoRoute(path: Routes.creator, builder: (_, _) => const CreatorScreen()),
-          GoRoute(path: Routes.directory, builder: (_, _) => const DirectoryScreen()),
-          GoRoute(path: Routes.profile, builder: (_, _) => const ProfileScreen()),
+          GoRoute(path: Routes.calendar, builder: (_, _) => const CalendarScreen()),
+          GoRoute(path: Routes.dashboard, builder: (_, _) => const DashboardScreen()),
+          GoRoute(path: Routes.rules, builder: (_, _) => const RulesScreen()),
         ],
       ),
+      // Reached from the chat screen's menus; open on top with a back button.
+      GoRoute(path: Routes.creator, builder: (_, _) => const CreatorScreen()),
+      GoRoute(
+        path: Routes.directory,
+        builder: (_, state) => DirectoryScreen(initialTab: state.uri.queryParameters['view'] == 'blocked' ? 2 : 0),
+      ),
+      GoRoute(path: Routes.profile, builder: (_, _) => const ProfileScreen()),
+      GoRoute(path: Routes.newChat, builder: (_, _) => const NewChatScreen()),
       GoRoute(path: Routes.voiceAssistant, builder: (_, _) => const VoiceAssistantScreen()),
       GoRoute(
         path: Routes.chat,
@@ -127,12 +136,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.drafts, builder: (_, _) => const DraftsScreen()),
       GoRoute(path: Routes.scheduled, builder: (_, _) => const ScheduledScreen()),
       GoRoute(path: Routes.snoozed, builder: (_, _) => const SnoozedScreen()),
-      GoRoute(path: Routes.dashboard, builder: (_, _) => const DashboardScreen()),
       GoRoute(path: Routes.analytics, builder: (_, _) => const AnalyticsScreen()),
       GoRoute(path: Routes.activity, builder: (_, _) => const ActivityScreen()),
       GoRoute(path: Routes.notifications, builder: (_, _) => const NotificationsScreen()),
-      GoRoute(path: Routes.calendar, builder: (_, _) => const CalendarScreen()),
-      GoRoute(path: Routes.rules, builder: (_, _) => const RulesScreen()),
+
       GoRoute(path: Routes.ruleEdit, builder: (_, state) => RuleEditorScreen(initial: state.extra)),
       GoRoute(path: Routes.rulesAssistant, builder: (_, _) => const RulesAssistantScreen()),
       GoRoute(path: Routes.aiAssistant, builder: (_, _) => const AssistantScreen()),

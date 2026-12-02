@@ -42,6 +42,23 @@ class ConversationItem {
   String get preview =>
       (latestSummary?.isNotEmpty ?? false) ? latestSummary! : (latestPreview.isNotEmpty ? latestPreview : latestSubject);
 
+  /// The same row with its unread badge cleared (used right after opening).
+  ConversationItem asRead() => ConversationItem(
+    organizationId: organizationId,
+    name: name,
+    kind: kind,
+    domain: domain,
+    latestAt: latestAt,
+    latestEmailId: latestEmailId,
+    latestSubject: latestSubject,
+    latestPreview: latestPreview,
+    latestSummary: latestSummary,
+    latestIsOutgoing: latestIsOutgoing,
+    totalCount: totalCount,
+    unreadCount: 0,
+    hasImportant: hasImportant,
+  );
+
   factory ConversationItem.fromJson(JsonMap json) => ConversationItem(
     organizationId: readString(json, 'organizationId'),
     name: readString(json, 'name', 'Unknown'),
@@ -142,11 +159,19 @@ class DirectorySender {
     required this.organizationName,
     required this.organizationKind,
     this.displayName,
+    this.customName,
+    this.isBlocked = false,
   });
 
   final String id;
   final String email;
   final String? displayName;
+
+  /// Name the user chose; the address itself never changes.
+  final String? customName;
+  final bool isBlocked;
+
+  String get name => (customName?.isNotEmpty ?? false) ? customName! : (displayName ?? email);
   final String domain;
   final int emailCount;
   final String organizationId;
@@ -159,6 +184,8 @@ class DirectorySender {
       id: readString(json, 'id'),
       email: readString(json, 'email'),
       displayName: readStringOrNull(json, 'displayName'),
+      customName: readStringOrNull(json, 'customName'),
+      isBlocked: readBool(json, 'isBlocked'),
       domain: readString(json, 'domain'),
       emailCount: readInt(json, 'emailCount'),
       organizationId: readString(org, 'id'),
@@ -168,34 +195,163 @@ class DirectorySender {
   }
 }
 
+typedef OrganizationSender = ({
+  String id,
+  String email,
+  String? displayName,
+  String? customName,
+  int emailCount,
+  bool isBlocked,
+});
+
 class OrganizationDetail {
   const OrganizationDetail({
     required this.id,
     required this.name,
+    required this.originalName,
     required this.kind,
     required this.emailCount,
     required this.senders,
+    this.customName,
     this.domain,
   });
 
   final String id;
+
+  /// Custom name if the user renamed the conversation, else [originalName].
   final String name;
+  final String originalName;
+  final String? customName;
   final String kind;
   final String? domain;
   final int emailCount;
-  final List<({String email, String? displayName, int emailCount})> senders;
+  final List<OrganizationSender> senders;
+
+  bool get isPerson => kind == 'person';
 
   factory OrganizationDetail.fromJson(JsonMap json) => OrganizationDetail(
     id: readString(json, 'id'),
     name: readString(json, 'name'),
+    originalName: readString(json, 'originalName', readString(json, 'name')),
+    customName: readStringOrNull(json, 'customName'),
     kind: readString(json, 'kind'),
     domain: readStringOrNull(json, 'domain'),
     emailCount: readInt(json, 'emailCount'),
     senders: [
       for (final s in asMapList(json['senders']))
-        (email: readString(s, 'email'), displayName: readStringOrNull(s, 'displayName'), emailCount: readInt(s, 'emailCount')),
+        (
+          id: readString(s, 'id'),
+          email: readString(s, 'email'),
+          displayName: readStringOrNull(s, 'displayName'),
+          customName: readStringOrNull(s, 'customName'),
+          emailCount: readInt(s, 'emailCount'),
+          isBlocked: readBool(s, 'isBlocked'),
+        ),
     ],
   );
+}
+
+/// A chat-list tab: built-in view, AI category or rule-created label.
+class CategoryTab {
+  const CategoryTab({required this.key, required this.label, required this.kind});
+
+  /// Filter key sent back to the conversations endpoint.
+  final String key;
+  final String label;
+
+  /// `system`, `category` or `rule`.
+  final String kind;
+
+  static const defaults = [
+    CategoryTab(key: 'all', label: 'All', kind: 'system'),
+    CategoryTab(key: 'inbox', label: 'Inbox', kind: 'system'),
+  ];
+
+  factory CategoryTab.fromJson(JsonMap json) => CategoryTab(
+    key: readString(json, 'key', 'all'),
+    label: readString(json, 'label'),
+    kind: readString(json, 'kind', 'system'),
+  );
+}
+
+class EmailAttachment {
+  const EmailAttachment({
+    required this.attachmentId,
+    required this.filename,
+    required this.mimeType,
+    required this.size,
+  });
+
+  final String attachmentId;
+  final String filename;
+  final String mimeType;
+  final int size;
+
+  factory EmailAttachment.fromJson(JsonMap json) => EmailAttachment(
+    attachmentId: readString(json, 'attachmentId'),
+    filename: readString(json, 'filename', 'attachment'),
+    mimeType: readString(json, 'mimeType', 'application/octet-stream'),
+    size: readInt(json, 'size'),
+  );
+}
+
+/// The complete original email for the details sheet.
+class MessageDetails {
+  const MessageDetails({
+    required this.id,
+    required this.threadId,
+    required this.from,
+    required this.fromEmail,
+    required this.to,
+    required this.subject,
+    required this.bodyHtml,
+    required this.bodyText,
+    required this.isOutgoing,
+    required this.attachments,
+    required this.canDownloadAttachments,
+    this.cc,
+    this.date,
+  });
+
+  final String id;
+  final String threadId;
+  final String from;
+  final String fromEmail;
+  final String to;
+  final String? cc;
+  final String subject;
+  final DateTime? date;
+  final String bodyHtml;
+  final String bodyText;
+  final bool isOutgoing;
+  final List<EmailAttachment> attachments;
+  final bool canDownloadAttachments;
+
+  factory MessageDetails.fromJson(JsonMap json) => MessageDetails(
+    id: readString(json, 'id'),
+    threadId: readString(json, 'threadId'),
+    from: readString(json, 'from'),
+    fromEmail: readString(json, 'fromEmail'),
+    to: readString(json, 'to'),
+    cc: readStringOrNull(json, 'cc'),
+    subject: readString(json, 'subject'),
+    date: readDate(json, 'date'),
+    bodyHtml: readString(json, 'bodyHtml'),
+    bodyText: readString(json, 'bodyText'),
+    isOutgoing: readBool(json, 'isOutgoing'),
+    attachments: asMapList(json['attachments']).map(EmailAttachment.fromJson).toList(),
+    canDownloadAttachments: readBool(json, 'canDownloadAttachments'),
+  );
+}
+
+class BlockedSender {
+  const BlockedSender({required this.email, this.blockedAt});
+
+  final String email;
+  final DateTime? blockedAt;
+
+  factory BlockedSender.fromJson(JsonMap json) =>
+      BlockedSender(email: readString(json, 'email'), blockedAt: readDate(json, 'blockedAt'));
 }
 
 class SmartReplyOption {

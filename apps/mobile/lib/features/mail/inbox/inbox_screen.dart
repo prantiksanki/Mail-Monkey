@@ -16,6 +16,7 @@ const _folderTitles = {
   'all': 'All Emails',
   'sent': 'Sent',
   'trash': 'Trash',
+  'spam': 'Spam',
 };
 
 class InboxScreen extends ConsumerStatefulWidget {

@@ -4,17 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/config/env.dart';
 import '../../core/routing/routes.dart';
 import '../../models/conversation.dart';
 import '../../shared/utils/format.dart';
 import '../../shared/widgets/mailbox_switcher.dart';
 import '../../shared/widgets/state_views.dart';
+import '../auth/auth_controller.dart';
 import '../mail/inbox/inbox_screen.dart';
 import '../mail/mail_providers.dart';
 import 'chats_providers.dart';
 import 'org_avatar.dart';
 
-/// Home tab: WhatsApp-style list of organization conversations.
+/// Chat tab (WhatsApp-style): category chips on top, one row per
+/// organization, folders in the ⋮ menu, profile behind the avatar and a
+/// New chat button.
 class ChatsScreen extends ConsumerStatefulWidget {
   const ChatsScreen({super.key});
 
@@ -27,14 +31,16 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
   final _scroll = ScrollController();
   Timer? _debounce;
   String _query = '';
+  String _filter = 'all';
 
   @override
   void initState() {
     super.initState();
+    // Infinite scroll: fetch the next page as the end comes into view.
     _scroll.addListener(() {
-      final mailbox = ref.read(selectedMailboxProvider);
-      if (mailbox != null && _scroll.position.pixels > _scroll.position.maxScrollExtent - 400) {
-        unawaited(ref.read(conversationsProvider((mailboxId: mailbox.id, search: _query)).notifier).loadMore());
+      final key = _key();
+      if (key != null && _scroll.position.pixels > _scroll.position.maxScrollExtent - 400) {
+        unawaited(ref.read(conversationsProvider(key).notifier).loadMore());
       }
     });
   }
@@ -47,13 +53,20 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
     super.dispose();
   }
 
+  ConversationsKey? _key() {
+    final mailbox = ref.read(selectedMailboxProvider);
+    return mailbox == null ? null : (mailboxId: mailbox.id, search: _query, filter: _filter);
+  }
+
   Future<void> _refresh(String mailboxId) async {
     try {
+      // Pulls new mail, Gmail read-state changes and runs rules server-side.
       await ref.read(mailServiceProvider).sync(mailboxId);
     } catch (_) {
       // Listing still works if a sync request fails.
     }
-    await ref.read(conversationsProvider((mailboxId: mailboxId, search: _query)).notifier).refresh();
+    ref.invalidate(categoriesProvider(mailboxId));
+    await ref.read(conversationsProvider((mailboxId: mailboxId, search: _query, filter: _filter)).notifier).refresh();
   }
 
   @override
@@ -63,30 +76,31 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Chats'),
-        actions: [
-          IconButton(
-            tooltip: 'Compose',
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: mailbox == null ? null : () => context.push(Routes.compose),
-          ),
-        ],
+        actions: const [_FoldersMenu(), _ProfileMenu(), SizedBox(width: 8)],
       ),
+      floatingActionButton: mailbox == null
+          ? null
+          : FloatingActionButton(
+              tooltip: 'New chat',
+              onPressed: () => context.push(Routes.newChat),
+              child: const Icon(Icons.add_comment_outlined),
+            ),
       body: mailbox == null
           ? (mailboxes.isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : const EmptyView(icon: Icons.mail_outline, title: 'Connect a mailbox to start'))
           : Column(
               children: [
-                const Padding(padding: EdgeInsets.fromLTRB(4, 0, 4, 0), child: MailboxSwitcher()),
                 // Starts the mailbox's history sync (like the classic inbox) and
                 // refreshes the chat list as mail arrives.
                 SyncBanner(
                   mailboxId: mailbox.id,
-                  onProgress: () =>
-                      ref.read(conversationsProvider((mailboxId: mailbox.id, search: _query)).notifier).refresh(),
+                  onProgress: () => ref
+                      .read(conversationsProvider((mailboxId: mailbox.id, search: _query, filter: _filter)).notifier)
+                      .refresh(),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                   child: SearchBar(
                     controller: _search,
                     hintText: 'Search organizations, people or addresses',
@@ -98,6 +112,11 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
                     },
                   ),
                 ),
+                _CategoryChips(
+                  mailboxId: mailbox.id,
+                  selected: _filter,
+                  onSelected: (key) => setState(() => _filter = key),
+                ),
                 Expanded(child: _list(mailbox.id)),
               ],
             ),
@@ -105,7 +124,7 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
   }
 
   Widget _list(String mailboxId) {
-    final key = (mailboxId: mailboxId, search: _query);
+    final key = (mailboxId: mailboxId, search: _query, filter: _filter);
     return ref.watch(conversationsProvider(key)).when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(conversationsProvider(key))),
@@ -118,16 +137,21 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
                   const SizedBox(height: 80),
                   EmptyView(
                     icon: Icons.forum_outlined,
-                    title: _query.isEmpty ? 'No conversations yet' : 'No matches',
-                    message: _query.isEmpty
-                        ? 'Your email will appear here, grouped by who it\'s from.'
-                        : 'Try another name or address.',
+                    title: _query.isNotEmpty
+                        ? 'No matches'
+                        : (_filter == 'all' ? 'No conversations yet' : 'Nothing in this category'),
+                    message: _query.isNotEmpty
+                        ? 'Try another name or address.'
+                        : (_filter == 'all'
+                              ? 'Your email will appear here, grouped by who it\'s from.'
+                              : 'Conversations show up here as matching mail arrives.'),
                   ),
                 ],
               )
             : ListView.separated(
                 controller: _scroll,
                 physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 88), // clear of the FAB
                 itemCount: state.items.length + (state.hasMore ? 1 : 0),
                 separatorBuilder: (_, _) => const Divider(height: 1, indent: 76),
                 itemBuilder: (context, i) {
@@ -140,13 +164,147 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
                   return ConversationTile(
                     item: state.items[i],
                     onTap: () async {
-                      await context.push(Routes.chatPath(state.items[i].organizationId));
+                      final orgId = state.items[i].organizationId;
+                      ref.read(conversationsProvider(key).notifier).markOpened(orgId);
+                      await context.push(Routes.chatPath(orgId));
                       unawaited(ref.read(conversationsProvider(key).notifier).refresh());
                     },
                   );
                 },
               ),
       ),
+    );
+  }
+}
+
+/// Horizontally scrolling filter chips: All, Inbox, Unread, Important, the
+/// AI categories that have mail, then every rule-created label.
+class _CategoryChips extends ConsumerWidget {
+  const _CategoryChips({required this.mailboxId, required this.selected, required this.onSelected});
+
+  final String mailboxId;
+  final String selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tabs = ref.watch(categoriesProvider(mailboxId)).value ?? CategoryTab.defaults;
+    return SizedBox(
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        itemCount: tabs.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, i) {
+          final tab = tabs[i];
+          return ChoiceChip(
+            label: Text(tab.label),
+            selected: tab.key == selected,
+            showCheckmark: false,
+            onSelected: (_) => onSelected(tab.key),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// ⋮ menu: the classic mail folders and contacts.
+class _FoldersMenu extends StatelessWidget {
+  const _FoldersMenu();
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    tooltip: 'Folders and more',
+    icon: const Icon(Icons.more_vert),
+    onSelected: (route) => context.push(route),
+    itemBuilder: (_) => [
+      _item(Routes.inboxPath(folder: 'sent'), Icons.send_outlined, 'Sent'),
+      _item(Routes.drafts, Icons.drafts_outlined, 'Drafts'),
+      _item(Routes.scheduled, Icons.schedule_send_outlined, 'Scheduled'),
+      _item(Routes.snoozed, Icons.snooze_outlined, 'Snoozed'),
+      _item(Routes.inboxPath(folder: 'trash'), Icons.delete_outline, 'Trash'),
+      _item(Routes.inboxPath(folder: 'spam'), Icons.report_gmailerrorred_outlined, 'Spam'),
+      _item(Routes.inboxPath(folder: 'all'), Icons.all_inbox_outlined, 'All mail'),
+      _item(Routes.inboxPath(), Icons.inbox_outlined, 'Classic inbox'),
+      const PopupMenuDivider(),
+      _item(Routes.directory, Icons.contacts_outlined, 'Contacts'),
+      _item(Routes.blockedSenders, Icons.block, 'Blocked senders'),
+    ],
+  );
+
+  static PopupMenuItem<String> _item(String route, IconData icon, String label) => PopupMenuItem(
+    value: route,
+    child: ListTile(leading: Icon(icon), title: Text(label), contentPadding: EdgeInsets.zero, dense: true),
+  );
+}
+
+/// Avatar menu: account, mailbox, profile, settings, sign out.
+class _ProfileMenu extends ConsumerWidget {
+  const _ProfileMenu();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(authControllerProvider).value?.user;
+    final image = Env.imageUrl(user?.image);
+    return PopupMenuButton<String>(
+      tooltip: 'Profile and settings',
+      icon: CircleAvatar(
+        radius: 16,
+        backgroundImage: image == null ? null : NetworkImage(image),
+        child: image == null ? Text(user?.initials ?? '?', style: const TextStyle(fontSize: 12)) : null,
+      ),
+      onSelected: (value) async {
+        if (value == 'signout') {
+          final ok = await confirmAction(
+            context,
+            title: 'Sign out?',
+            message: "You'll need to sign in again to use Mail Monkey.",
+            confirmLabel: 'Sign out',
+            destructive: false,
+          );
+          if (ok) await ref.read(authControllerProvider.notifier).signOut();
+        } else if (value == 'mailbox') {
+          if (!context.mounted) return;
+          await showModalBottomSheet<void>(
+            context: context,
+            builder: (_) => const SafeArea(
+              child: Padding(padding: EdgeInsets.all(16), child: MailboxSwitcher()),
+            ),
+          );
+        } else if (context.mounted) {
+          await context.push(value);
+        }
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          enabled: false,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(user == null || user.name.isEmpty ? (user?.email ?? '') : user.name),
+            subtitle: Text(user?.email ?? ''),
+          ),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: 'mailbox',
+          child: ListTile(leading: Icon(Icons.swap_horiz), title: Text('Switch mailbox'), contentPadding: EdgeInsets.zero, dense: true),
+        ),
+        const PopupMenuItem(
+          value: Routes.profile,
+          child: ListTile(leading: Icon(Icons.person_outline), title: Text('Profile'), contentPadding: EdgeInsets.zero, dense: true),
+        ),
+        const PopupMenuItem(
+          value: Routes.settings,
+          child: ListTile(leading: Icon(Icons.settings_outlined), title: Text('Settings'), contentPadding: EdgeInsets.zero, dense: true),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: 'signout',
+          child: ListTile(leading: Icon(Icons.logout), title: Text('Sign out'), contentPadding: EdgeInsets.zero, dense: true),
+        ),
+      ],
     );
   }
 }

@@ -1,16 +1,17 @@
 "use client";
 
-import { authClient } from "@repo/auth/client";
 import { Button } from "@repo/ui/components/button";
 import { useSession } from "@saas/auth/hooks/use-session";
 import { MailboxSwitcher } from "@saas/mailboxes/components/MailboxSwitcher";
 import { useSelectedMailbox } from "@saas/mailboxes/lib/selected-mailbox-context";
-import { clearClientStateOnLogout } from "@saas/shared/lib/clear-client-state";
+import { signOutAndRedirect } from "@saas/shared/lib/sign-out";
 import { UserAvatar } from "@shared/components/UserAvatar";
 import {
 	ActivityIcon,
 	AlarmClockIcon,
+	BanIcon,
 	BarChart3Icon,
+	BookUserIcon,
 	BotIcon,
 	BrainIcon,
 	CalendarIcon,
@@ -28,6 +29,7 @@ import {
 	SendIcon,
 	SettingsIcon,
 	ShieldIcon,
+	SparklesIcon,
 	TrashIcon,
 	TriangleAlertIcon,
 	WalletIcon,
@@ -69,6 +71,15 @@ const MAIL: Entry[] = [
 ];
 
 const WORKSPACE: Entry[] = [
+	{ href: "/app/directory", label: "Contacts directory", icon: BookUserIcon },
+	{
+		href: "/app/directory?view=blocked",
+		label: "Blocked senders",
+		icon: BanIcon,
+	},
+	...(webConfig.ui.showCreatorMode
+		? [{ href: "/app/creator", label: "Creator", icon: SparklesIcon }]
+		: []),
 	{ href: "/app", label: "Dashboard", icon: LayoutDashboardIcon },
 	{ href: "/app/calendar", label: "Calendar", icon: CalendarIcon },
 	...(webConfig.ui.showBills
@@ -114,20 +125,6 @@ const SETTINGS: Entry[] = [
 export function ProfileHub() {
 	const { user } = useSession();
 	const { setSelectedMailboxId } = useSelectedMailbox();
-
-	const onLogout = () => {
-		authClient.signOut({
-			fetchOptions: {
-				onSuccess: async () => {
-					clearClientStateOnLogout();
-					window.location.href = new URL(
-						webConfig.saas.redirectAfterLogout,
-						window.location.origin,
-					).toString();
-				},
-			},
-		});
-	};
 
 	return (
 		<div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -177,7 +174,11 @@ export function ProfileHub() {
 				/>
 			)}
 
-			<Button variant="outline" onClick={onLogout} className="self-start">
+			<Button
+				variant="outline"
+				onClick={signOutAndRedirect}
+				className="self-start"
+			>
 				<LogOutIcon className="mr-2 size-4" />
 				Sign out
 			</Button>

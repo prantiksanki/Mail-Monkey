@@ -5,15 +5,19 @@ abstract final class Routes {
   static const onboarding = '/onboarding';
   static const forcePasswordChange = '/force-password-change';
 
-  // Bottom-navigation tabs
+  // Bottom-navigation tabs: Chat, Calendar, Voice, Dashboard, Rules
   static const home = '/';
+  static const voiceAssistant = '/voice-assistant';
+
+  // From the chat screen's menus
   static const creator = '/creator';
   static const directory = '/directory';
+  static const blockedSenders = '/directory?view=blocked';
   static const profile = '/profile';
-  static const voiceAssistant = '/voice-assistant';
 
   // Conversational inbox (one organization)
   static const chat = '/chat/:id';
+  static const newChat = '/new-chat';
 
   // Mail (classic folder view)
   static const inbox = '/mail';

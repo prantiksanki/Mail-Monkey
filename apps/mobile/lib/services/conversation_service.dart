@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../core/network/api_client.dart';
 import '../models/conversation.dart';
 import '../models/json.dart';
@@ -12,16 +14,18 @@ class ConversationService {
 
   String _mb(String mailboxId) => '/mailboxes/${Uri.encodeComponent(mailboxId)}';
 
+  /// [filter]: a category tab key (`all`, `inbox`, `category:X`, `label:Name`…).
   Future<({List<ConversationItem> items, int total})> conversations(
     String mailboxId, {
     String? search,
+    String filter = 'all',
     int limit = 30,
     int offset = 0,
   }) async {
     final data = asMap(
       await _api.get(
         '${_mb(mailboxId)}/conversations',
-        query: {'search': search, 'limit': limit, 'offset': offset},
+        query: {'search': search, if (filter != 'all') 'filter': filter, 'limit': limit, 'offset': offset},
       ),
     );
     return (
@@ -111,4 +115,68 @@ class ConversationService {
     '${_mb(mailboxId)}/inbox/${Uri.encodeComponent(messageId)}/reply',
     body: {'body': body},
   );
+
+  /// Chat-list tabs: built-in views, AI categories and rule labels.
+  Future<List<CategoryTab>> categories(String mailboxId) async => asMapList(
+    asMap(await _api.get('${_mb(mailboxId)}/conversation-categories'))['categories'],
+  ).map(CategoryTab.fromJson).toList();
+
+  /// Empty [name] restores the original name. The email address never changes.
+  Future<void> renameConversation(String mailboxId, String organizationId, String name) => _api.post(
+    '${_mb(mailboxId)}/organizations/${Uri.encodeComponent(organizationId)}/rename',
+    body: {'name': name},
+  );
+
+  Future<void> renameSender(String mailboxId, String senderId, String name) => _api.post(
+    '${_mb(mailboxId)}/senders/${Uri.encodeComponent(senderId)}/rename',
+    body: {'name': name},
+  );
+
+  Future<void> blockSender(String mailboxId, String email) =>
+      _api.post('${_mb(mailboxId)}/blocked-senders', body: {'email': email});
+
+  Future<void> unblockSender(String mailboxId, String email) =>
+      _api.post('${_mb(mailboxId)}/blocked-senders/unblock', body: {'email': email});
+
+  Future<List<BlockedSender>> blockedSenders(String mailboxId) async => asMapList(
+    asMap(await _api.get('${_mb(mailboxId)}/blocked-senders'))['blocked'],
+  ).map(BlockedSender.fromJson).toList();
+
+  /// Sends a first email to [to]; returns the conversation it now lives in
+  /// (null if it couldn't be stored yet — it appears after the next sync).
+  Future<String?> startChat(
+    String mailboxId, {
+    required String to,
+    required String subject,
+    required String body,
+  }) async => readStringOrNull(
+    asMap(
+      await _api.post(
+        '${_mb(mailboxId)}/conversations/start',
+        body: {'to': to, 'subject': subject, 'body': body},
+      ),
+    ),
+    'organizationId',
+  );
+
+  Future<MessageDetails> messageDetails(String mailboxId, String messageId) async => MessageDetails.fromJson(
+    asMap(await _api.get('${_mb(mailboxId)}/conversation-messages/${Uri.encodeComponent(messageId)}')),
+  );
+
+  /// Attachment bytes (Gmail only).
+  Future<List<int>> attachment(String mailboxId, String messageId, String attachmentId) async {
+    final data = asMap(
+      await _api.get(
+        '${_mb(mailboxId)}/conversation-messages/${Uri.encodeComponent(messageId)}'
+        '/attachments/${Uri.encodeComponent(attachmentId)}',
+      ),
+    );
+    return base64Url.decode(base64Url.normalize(readString(data, 'data')));
+  }
+
+  Future<void> forward(String mailboxId, {required String messageId, required String to, String? note}) =>
+      _api.post(
+        '${_mb(mailboxId)}/conversation-messages/${Uri.encodeComponent(messageId)}/forward',
+        body: {'to': to, if (note != null && note.isNotEmpty) 'note': note},
+      );
 }

@@ -340,6 +340,7 @@ model Mailbox {
   emailOrganizations EmailOrganization[]
   emailSenders       EmailSender[]
   aiProcessingLogs   AiProcessingLog[]
+  blockedSenders     BlockedSender[]
 
   // Full sync state
   emailSyncComplete Boolean @default(false)
@@ -1004,18 +1005,20 @@ enum TelegramActionType {
 /// get one entry per person instead of being merged. Scoped per mailbox so a
 /// user's directory never mixes with anyone else's.
 model EmailOrganization {
-  id        String   @id @default(cuid())
-  mailboxId String
-  mailbox   Mailbox  @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  id         String   @id @default(cuid())
+  mailboxId  String
+  mailbox    Mailbox  @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
   /// "domain:google.com" for organizations, "person:alice@gmail.com" for people.
-  key       String
+  key        String
   /// "organization" | "person"
-  kind      String
-  name      String
-  domain    String?
-  avatarUrl String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  kind       String
+  name       String
+  /// Name the user chose for this conversation (never touches the provider).
+  customName String?
+  domain     String?
+  avatarUrl  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   senders EmailSender[]
   emails  Email[]
@@ -1032,6 +1035,8 @@ model EmailSender {
   mailbox          Mailbox           @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
   normalizedEmail  String
   displayName      String?
+  /// Name the user chose for this address (the email itself is unchanged).
+  customName       String?
   domain           String
   organizationId   String
   organization     EmailOrganization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -1062,4 +1067,19 @@ model AiProcessingLog {
 
   @@index([mailboxId, createdAt])
   @@map("ai_processing_log")
+}
+
+/// A sender the user blocked in Mail Monkey. Their conversations are hidden
+/// and new mail from them is moved to Spam in the provider; existing mail is
+/// left untouched. Unblocking deletes the row.
+model BlockedSender {
+  id        String   @id @default(cuid())
+  mailboxId String
+  mailbox   Mailbox  @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  /// Lower-cased address.
+  email     String
+  createdAt DateTime @default(now())
+
+  @@unique([mailboxId, email])
+  @@map("blocked_sender")
 }

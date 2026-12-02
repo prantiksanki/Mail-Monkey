@@ -4,16 +4,24 @@ import { cn } from "@repo/ui";
 import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { MailboxSwitcher } from "@saas/mailboxes/components/MailboxSwitcher";
-import { useSelectedMailbox } from "@saas/mailboxes/lib/selected-mailbox-context";
-import { InboxIcon, SearchIcon, SparklesIcon, StarIcon } from "lucide-react";
+import { Spinner } from "@repo/ui/components/spinner";
+import {
+	InboxIcon,
+	MessageSquarePlusIcon,
+	SearchIcon,
+	SparklesIcon,
+	StarIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
 	useActiveMailboxId,
+	useCategoriesQuery,
 	useConversationsQuery,
+	useInfiniteScrollTrigger,
 } from "../lib/conversations-api";
 import { formatChatTime } from "../lib/format";
+import { ChatsTopBar } from "./ChatsTopBar";
 import { MailboxSyncBanner } from "./MailboxSyncBanner";
 import { OrgAvatar } from "./OrgAvatar";
 
@@ -23,25 +31,35 @@ import { OrgAvatar } from "./OrgAvatar";
  */
 export function ConversationList() {
 	const mailboxId = useActiveMailboxId();
-	const { setSelectedMailboxId } = useSelectedMailbox();
 	const [query, setQuery] = useState("");
 	const [search, setSearch] = useState("");
+	const [filter, setFilter] = useState("all");
 
 	useEffect(() => {
 		const t = setTimeout(() => setSearch(query.trim()), 300);
 		return () => clearTimeout(t);
 	}, [query]);
 
-	const conversations = useConversationsQuery(mailboxId, search);
-	const items =
-		conversations.data?.pages.flatMap((p) => p.conversations) ?? [];
+	const categories = useCategoriesQuery(mailboxId);
+	const conversations = useConversationsQuery(mailboxId, search, filter);
+	// Pages are offset-based; drop repeats if the list shifted between pages.
+	const seen = new Set<string>();
+	const items = (
+		conversations.data?.pages.flatMap((p) => p.conversations) ?? []
+	).filter((c) => !seen.has(c.organizationId) && seen.add(c.organizationId));
+	const loadMoreRef = useInfiniteScrollTrigger(() => {
+		if (conversations.hasNextPage && !conversations.isFetchingNextPage) {
+			conversations.fetchNextPage();
+		}
+	}, !!conversations.hasNextPage);
+	const tabs = categories.data?.categories ?? [
+		{ key: "all", label: "All", kind: "system" as const },
+		{ key: "inbox", label: "Inbox", kind: "system" as const },
+	];
 
 	return (
-		<div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-			<div className="flex items-center justify-between gap-3">
-				<h1 className="font-semibold text-2xl tracking-tight">Chats</h1>
-				<MailboxSwitcher onSwitch={(id) => setSelectedMailboxId(id)} />
-			</div>
+		<div className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-20">
+			<ChatsTopBar />
 
 			<MailboxSyncBanner
 				mailboxId={mailboxId}
@@ -57,6 +75,30 @@ export function ConversationList() {
 					className="h-11 rounded-full pl-9"
 					aria-label="Search conversations"
 				/>
+			</div>
+
+			<div
+				role="tablist"
+				aria-label="Categories"
+				className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:px-0"
+			>
+				{tabs.map((tab) => (
+					<button
+						key={tab.key}
+						type="button"
+						role="tab"
+						aria-selected={filter === tab.key}
+						onClick={() => setFilter(tab.key)}
+						className={cn(
+							"shrink-0 rounded-full border px-3.5 py-1.5 font-medium text-sm transition-colors",
+							filter === tab.key
+								? "border-primary bg-primary text-primary-foreground"
+								: "bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+						)}
+					>
+						{tab.label}
+					</button>
+				))}
 			</div>
 
 			<div className="overflow-hidden rounded-2xl border bg-card">
@@ -76,12 +118,18 @@ export function ConversationList() {
 					<div className="flex flex-col items-center gap-2 p-10 text-center">
 						<InboxIcon className="size-8 text-muted-foreground" />
 						<p className="font-medium">
-							{search ? "No matches" : "No conversations yet"}
+							{search
+								? "No matches"
+								: filter !== "all"
+									? "Nothing in this category"
+									: "No conversations yet"}
 						</p>
 						<p className="text-muted-foreground text-sm">
 							{search
 								? "Try another name or address."
-								: "Your email will appear here, grouped by who it's from."}
+								: filter !== "all"
+									? "Conversations show up here as matching mail arrives."
+									: "Your email will appear here, grouped by who it's from."}
 						</p>
 					</div>
 				) : (
@@ -161,16 +209,31 @@ export function ConversationList() {
 				)}
 			</div>
 
-			{conversations.hasNextPage && (
-				<Button
-					variant="outline"
-					className="self-center"
-					onClick={() => conversations.fetchNextPage()}
-					loading={conversations.isFetchingNextPage}
-				>
-					Load more
-				</Button>
-			)}
+			{/* Reaching this sentinel loads the next page — no "Load more" button. */}
+			<div ref={loadMoreRef} className="flex justify-center py-2">
+				{conversations.isFetchingNextPage && (
+					<Spinner className="size-5 text-muted-foreground" />
+				)}
+				{conversations.isFetchNextPageError && (
+					<Button
+						variant="link"
+						size="sm"
+						onClick={() => conversations.fetchNextPage()}
+					>
+						Couldn't load more — retry
+					</Button>
+				)}
+			</div>
+
+			<Button
+				asChild
+				size="icon"
+				className="fixed right-5 bottom-24 z-20 size-14 rounded-2xl shadow-lg md:right-[max(1.25rem,calc(50%-24rem))]"
+			>
+				<Link href="/app/chats/new" aria-label="New chat">
+					<MessageSquarePlusIcon className="size-6" />
+				</Link>
+			</Button>
 		</div>
 	);
 }

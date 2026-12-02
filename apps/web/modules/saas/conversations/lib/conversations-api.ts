@@ -7,6 +7,7 @@ import {
 } from "@saas/mailboxes/lib/selected-mailbox-context";
 import { orpcClient } from "@shared/lib/orpc-client";
 import {
+	type InfiniteData,
 	useInfiniteQuery,
 	useMutation,
 	useQuery,
@@ -15,6 +16,10 @@ import {
 import { useEffect, useRef } from "react";
 
 const PAGE_SIZE = 30;
+
+type ConversationsPage = Awaited<
+	ReturnType<typeof orpcClient.directory.conversations>
+>;
 
 /**
  * Conversations need one concrete mailbox. "All mailboxes" (or nothing
@@ -30,8 +35,14 @@ export function useActiveMailboxId(): string | null {
 }
 
 export const conversationKeys = {
-	list: (mailboxId: string | null, search: string) =>
-		["conversations", mailboxId, search] as const,
+	list: (mailboxId: string | null, search: string, filter: string) =>
+		["conversations", mailboxId, search, filter] as const,
+	categories: (mailboxId: string | null) =>
+		["conversation-categories", mailboxId] as const,
+	details: (mailboxId: string | null, messageId: string | null) =>
+		["conversation-message-details", mailboxId, messageId] as const,
+	blocked: (mailboxId: string | null) =>
+		["blocked-senders", mailboxId] as const,
 	messages: (
 		mailboxId: string | null,
 		orgId: string | null,
@@ -46,13 +57,15 @@ export const conversationKeys = {
 export function useConversationsQuery(
 	mailboxId: string | null,
 	search: string,
+	filter = "all",
 ) {
 	return useInfiniteQuery({
-		queryKey: conversationKeys.list(mailboxId, search),
+		queryKey: conversationKeys.list(mailboxId, search, filter),
 		queryFn: ({ pageParam }) =>
 			orpcClient.directory.conversations({
 				mailboxId: mailboxId as string,
 				search: search || undefined,
+				filter,
 				limit: PAGE_SIZE,
 				offset: pageParam,
 			}),
@@ -185,7 +198,28 @@ export function useMarkConversationReadMutation(mailboxId: string | null) {
 				mailboxId: mailboxId as string,
 				organizationId,
 			}),
-		onSuccess: () =>
+		// Clear the badge right away; the provider round-trip runs behind it.
+		onMutate: async (organizationId: string) => {
+			await queryClient.cancelQueries({
+				queryKey: ["conversations", mailboxId],
+			});
+			queryClient.setQueriesData<InfiniteData<ConversationsPage>>(
+				{ queryKey: ["conversations", mailboxId] },
+				(data) =>
+					data && {
+						...data,
+						pages: data.pages.map((page) => ({
+							...page,
+							conversations: page.conversations.map((c) =>
+								c.organizationId === organizationId
+									? { ...c, unreadCount: 0 }
+									: c,
+							),
+						})),
+					},
+			);
+		},
+		onSettled: () =>
 			queryClient.invalidateQueries({
 				queryKey: ["conversations", mailboxId],
 			}),
@@ -230,4 +264,184 @@ export function useReplyMutation(mailboxId: string | null) {
 			});
 		},
 	});
+}
+
+/** Chat-list tabs: All, Inbox, Unread, Important, AI categories, rule labels. */
+export function useCategoriesQuery(mailboxId: string | null) {
+	return useQuery({
+		queryKey: conversationKeys.categories(mailboxId),
+		queryFn: () =>
+			orpcClient.directory.categories({ mailboxId: mailboxId as string }),
+		enabled: !!mailboxId,
+		staleTime: 60_000,
+	});
+}
+
+/** Everything that shows a conversation or sender name. */
+function invalidateDirectory(
+	queryClient: ReturnType<typeof useQueryClient>,
+	mailboxId: string | null,
+) {
+	for (const key of [
+		"conversations",
+		"conversation-org",
+		"conversation-messages",
+		"email-senders",
+		"blocked-senders",
+	]) {
+		queryClient.invalidateQueries({ queryKey: [key, mailboxId] });
+	}
+}
+
+export function useRenameConversationMutation(mailboxId: string | null) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (input: { organizationId: string; name: string }) =>
+			orpcClient.directory.renameConversation({
+				mailboxId: mailboxId as string,
+				...input,
+			}),
+		onSuccess: () => invalidateDirectory(queryClient, mailboxId),
+	});
+}
+
+export function useRenameSenderMutation(mailboxId: string | null) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (input: { senderId: string; name: string }) =>
+			orpcClient.directory.renameSender({
+				mailboxId: mailboxId as string,
+				...input,
+			}),
+		onSuccess: () => invalidateDirectory(queryClient, mailboxId),
+	});
+}
+
+export function useBlockSenderMutation(mailboxId: string | null) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (input: { email: string; block: boolean }) =>
+			input.block
+				? orpcClient.directory.blockSender({
+						mailboxId: mailboxId as string,
+						email: input.email,
+					})
+				: orpcClient.directory.unblockSender({
+						mailboxId: mailboxId as string,
+						email: input.email,
+					}),
+		onSuccess: () => invalidateDirectory(queryClient, mailboxId),
+	});
+}
+
+export function useBlockedSendersQuery(mailboxId: string | null) {
+	return useQuery({
+		queryKey: conversationKeys.blocked(mailboxId),
+		queryFn: () =>
+			orpcClient.directory.blockedSenders({
+				mailboxId: mailboxId as string,
+			}),
+		enabled: !!mailboxId,
+	});
+}
+
+export function useStartChatMutation(mailboxId: string | null) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (input: { to: string; subject: string; body: string }) =>
+			orpcClient.directory.startChat({
+				mailboxId: mailboxId as string,
+				...input,
+			}),
+		onSuccess: () =>
+			queryClient.invalidateQueries({
+				queryKey: ["conversations", mailboxId],
+			}),
+	});
+}
+
+export type MessageDetails = Awaited<
+	ReturnType<typeof orpcClient.directory.messageDetails>
+>;
+
+export function useMessageDetailsQuery(
+	mailboxId: string | null,
+	messageId: string | null,
+) {
+	return useQuery({
+		queryKey: conversationKeys.details(mailboxId, messageId),
+		queryFn: () =>
+			orpcClient.directory.messageDetails({
+				mailboxId: mailboxId as string,
+				messageId: messageId as string,
+			}),
+		enabled: !!mailboxId && !!messageId,
+		staleTime: 5 * 60_000,
+	});
+}
+
+export function useForwardMutation(mailboxId: string | null) {
+	return useMutation({
+		mutationFn: (input: { messageId: string; to: string; note?: string }) =>
+			orpcClient.directory.forward({
+				mailboxId: mailboxId as string,
+				...input,
+			}),
+	});
+}
+
+/** Downloads an attachment through the API and saves it in the browser. */
+export async function downloadAttachment(
+	mailboxId: string,
+	messageId: string,
+	attachment: { attachmentId: string; filename: string; mimeType: string },
+) {
+	const { data } = await orpcClient.directory.attachment({
+		mailboxId,
+		messageId,
+		attachmentId: attachment.attachmentId,
+	});
+	const base64 = data.replace(/-/g, "+").replace(/_/g, "/");
+	const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+	const url = URL.createObjectURL(
+		new Blob([bytes], {
+			type: attachment.mimeType || "application/octet-stream",
+		}),
+	);
+	const a = document.createElement("a");
+	a.href = url;
+	a.download = attachment.filename || "attachment";
+	a.click();
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Calls `onReach` when the returned element scrolls into view — automatic
+ * paging instead of a "Load more" button. Guarded so it fires once per page.
+ */
+export function useInfiniteScrollTrigger(
+	onReach: () => void,
+	enabled: boolean,
+	rootMargin = "400px",
+) {
+	const ref = useRef<HTMLDivElement | null>(null);
+	const callback = useRef(onReach);
+	callback.current = onReach;
+	useEffect(() => {
+		const el = ref.current;
+		if (!el || !enabled) {
+			return;
+		}
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((e) => e.isIntersecting)) {
+					callback.current();
+				}
+			},
+			{ rootMargin },
+		);
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, [enabled, rootMargin]);
+	return ref;
 }

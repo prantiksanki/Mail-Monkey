@@ -216,13 +216,13 @@ export type TelegramBriefingScalarFieldEnum = z.infer<typeof TelegramBriefingSca
 
 // File: EmailOrganizationScalarFieldEnum.schema.ts
 
-export const EmailOrganizationScalarFieldEnumSchema = z.enum(['id', 'mailboxId', 'key', 'kind', 'name', 'domain', 'avatarUrl', 'createdAt', 'updatedAt'])
+export const EmailOrganizationScalarFieldEnumSchema = z.enum(['id', 'mailboxId', 'key', 'kind', 'name', 'customName', 'domain', 'avatarUrl', 'createdAt', 'updatedAt'])
 
 export type EmailOrganizationScalarFieldEnum = z.infer<typeof EmailOrganizationScalarFieldEnumSchema>;
 
 // File: EmailSenderScalarFieldEnum.schema.ts
 
-export const EmailSenderScalarFieldEnumSchema = z.enum(['id', 'mailboxId', 'normalizedEmail', 'displayName', 'domain', 'organizationId', 'providerMetadata', 'createdAt', 'updatedAt'])
+export const EmailSenderScalarFieldEnumSchema = z.enum(['id', 'mailboxId', 'normalizedEmail', 'displayName', 'customName', 'domain', 'organizationId', 'providerMetadata', 'createdAt', 'updatedAt'])
 
 export type EmailSenderScalarFieldEnum = z.infer<typeof EmailSenderScalarFieldEnumSchema>;
 
@@ -231,6 +231,12 @@ export type EmailSenderScalarFieldEnum = z.infer<typeof EmailSenderScalarFieldEn
 export const AiProcessingLogScalarFieldEnumSchema = z.enum(['id', 'mailboxId', 'emailId', 'type', 'status', 'error', 'createdAt'])
 
 export type AiProcessingLogScalarFieldEnum = z.infer<typeof AiProcessingLogScalarFieldEnumSchema>;
+
+// File: BlockedSenderScalarFieldEnum.schema.ts
+
+export const BlockedSenderScalarFieldEnumSchema = z.enum(['id', 'mailboxId', 'email', 'createdAt'])
+
+export type BlockedSenderScalarFieldEnum = z.infer<typeof BlockedSenderScalarFieldEnumSchema>;
 
 // File: SortOrder.schema.ts
 
@@ -1018,6 +1024,7 @@ export const EmailOrganizationSchema = z.object({
   key: z.string(),
   kind: z.string(),
   name: z.string(),
+  customName: z.string().nullish(),
   domain: z.string().nullish(),
   avatarUrl: z.string().nullish(),
   createdAt: z.date(),
@@ -1034,6 +1041,7 @@ export const EmailSenderSchema = z.object({
   mailboxId: z.string(),
   normalizedEmail: z.string(),
   displayName: z.string().nullish(),
+  customName: z.string().nullish(),
   domain: z.string(),
   organizationId: z.string(),
   providerMetadata: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
@@ -1057,4 +1065,16 @@ export const AiProcessingLogSchema = z.object({
 });
 
 export type AiProcessingLogType = z.infer<typeof AiProcessingLogSchema>;
+
+
+// File: BlockedSender.schema.ts
+
+export const BlockedSenderSchema = z.object({
+  id: z.string(),
+  mailboxId: z.string(),
+  email: z.string(),
+  createdAt: z.date(),
+});
+
+export type BlockedSenderType = z.infer<typeof BlockedSenderSchema>;
 
