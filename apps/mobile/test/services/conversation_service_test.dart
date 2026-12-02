@@ -86,6 +86,66 @@ void main() {
     expect(adapter.requests.last.body, {'body': 'Confirmed.'});
   });
 
+  test('category tabs filter the chat list', () async {
+    final adapter = FakeAdapter((r) {
+      if (r.path.endsWith('/conversation-categories')) {
+        return const FakeResponse(200, {
+          'categories': [
+            {'key': 'all', 'label': 'All', 'kind': 'system'},
+            {'key': 'label:LinkedIn', 'label': 'LinkedIn', 'kind': 'rule'},
+          ],
+        });
+      }
+      return const FakeResponse(200, {'conversations': <Object>[], 'total': 0});
+    });
+    final service = ConversationService(apiWith(adapter));
+
+    final tabs = await service.categories('mb');
+    expect(tabs.map((t) => t.key), ['all', 'label:LinkedIn']);
+    expect(tabs.last.kind, 'rule');
+
+    await service.conversations('mb', filter: 'label:LinkedIn');
+    expect(adapter.requests.last.query, {'filter': 'label:LinkedIn', 'limit': 30, 'offset': 0});
+    await service.conversations('mb');
+    expect(adapter.requests.last.query.containsKey('filter'), isFalse);
+  });
+
+  test('rename, block, new chat, forward and attachments hit their endpoints', () async {
+    final adapter = FakeAdapter((r) {
+      if (r.path.endsWith('/conversations/start')) {
+        return const FakeResponse(200, {'success': true, 'messageId': 'm9', 'organizationId': 'o7'});
+      }
+      if (r.path.contains('/attachments/')) {
+        // base64url without padding, as Gmail returns it.
+        return const FakeResponse(200, {'data': 'aGk_', 'size': 3});
+      }
+      return const FakeResponse(200, {'success': true});
+    });
+    final service = ConversationService(apiWith(adapter));
+
+    await service.renameConversation('mb', 'o1', 'LinkedIn Notifications');
+    expect(adapter.requests.last.path, '/mailboxes/mb/organizations/o1/rename');
+    expect(adapter.requests.last.body, {'name': 'LinkedIn Notifications'});
+
+    await service.blockSender('mb', 'spam@x.com');
+    expect(adapter.requests.last.path, '/mailboxes/mb/blocked-senders');
+    expect(adapter.requests.last.body, {'email': 'spam@x.com'});
+    await service.unblockSender('mb', 'spam@x.com');
+    expect(adapter.requests.last.path, '/mailboxes/mb/blocked-senders/unblock');
+
+    final org = await service.startChat('mb', to: 'a@b.com', subject: 'Hi', body: 'Hello');
+    expect(org, 'o7');
+    expect(adapter.requests.last.body, {'to': 'a@b.com', 'subject': 'Hi', 'body': 'Hello'});
+
+    await service.forward('mb', messageId: 'm1', to: 'c@d.com', note: '');
+    expect(adapter.requests.last.path, '/mailboxes/mb/conversation-messages/m1/forward');
+    expect(adapter.requests.last.body, {'to': 'c@d.com'});
+
+    final bytes = await service.attachment('mb', 'm1', 'att/1');
+    expect(adapter.requests.last.path, '/mailboxes/mb/conversation-messages/m1/attachments/att%2F1');
+    expect(bytes, [0x68, 0x69, 0x3f]);
+  });
+
   test('a conversation fills in missing AI summaries after loading', () async {
     final adapter = FakeAdapter((r) {
       if (r.path == '/ai/summarize-emails') {

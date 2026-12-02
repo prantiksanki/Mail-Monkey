@@ -1,6 +1,8 @@
+import { logger } from "@repo/logs";
 import { z } from "zod";
 import { protectedProcedure } from "../../../orpc/procedures";
 import { syncAllEmails, syncRecentEmails } from "../lib/email-sync";
+import { syncGmailHistory } from "../lib/gmail-history-sync";
 import { syncAllImapEmails, syncRecentImapEmails } from "../lib/imap-sync";
 import {
 	syncAllOutlookEmails,
@@ -46,6 +48,20 @@ export const syncEmails = protectedProcedure
 				void syncAllEmails(mailboxRef);
 			}
 			return { started: true, synced: null };
+		}
+
+		if (mailbox.provider === "GOOGLE") {
+			// Also mirror read/label changes made in Gmail and run rules on new
+			// mail, so a pull-to-refresh is enough without push notifications.
+			try {
+				await syncGmailHistory(mailbox);
+			} catch (error) {
+				logger.warn("[sync-emails] History sync failed", {
+					mailboxId: mailbox.id,
+					error:
+						error instanceof Error ? error.message : String(error),
+				});
+			}
 		}
 
 		const synced =

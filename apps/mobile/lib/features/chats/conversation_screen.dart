@@ -5,16 +5,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/routing/routes.dart';
 import '../../models/conversation.dart';
 import '../../shared/widgets/state_views.dart';
 import '../mail/mail_providers.dart';
 import 'chats_providers.dart';
+import 'contact_dialogs.dart';
+import 'email_details_sheet.dart';
 import 'org_avatar.dart';
 import 'smart_reply_sheet.dart';
 
 /// One organization conversation, WhatsApp-style. Each bubble is a real
-/// email that keeps its own provider thread; double-tap opens the original.
+/// email that keeps its own provider thread. Double-tap a bubble for the
+/// original email; long-press (or its ⌄ button) for Reply / Open / Forward.
 class ConversationScreen extends ConsumerStatefulWidget {
   const ConversationScreen({super.key, required this.organizationId});
 
@@ -51,7 +53,113 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
   void _openOriginal(ConversationMessage m) {
     final mailbox = ref.read(selectedMailboxProvider);
     if (mailbox == null) return;
-    unawaited(context.push(Routes.messagePath(m.id), extra: InboxQuery(mailboxId: mailbox.id, folder: 'all')));
+    unawaited(
+      showEmailDetailsSheet(
+        context,
+        mailboxId: mailbox.id,
+        messageId: m.id,
+        onReply: m.isOutgoing ? null : () => setState(() => _replyTargetId = m.id),
+        onForward: () => _forward(m),
+      ),
+    );
+  }
+
+  Future<void> _forward(ConversationMessage m) async {
+    final mailbox = ref.read(selectedMailboxProvider);
+    if (mailbox == null) return;
+    final result = await showForwardDialog(context, subject: m.subject);
+    if (result == null || !mounted) return;
+    try {
+      await ref
+          .read(conversationServiceProvider)
+          .forward(mailbox.id, messageId: m.id, to: result.to, note: result.note);
+      if (mounted) showMessage(context, 'Forwarded to ${result.to}');
+    } on Exception catch (e) {
+      if (mounted) showMessage(context, errorMessage(e), error: true);
+    }
+  }
+
+  Future<void> _messageActions(ConversationMessage m) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!m.isOutgoing)
+              ListTile(
+                leading: const Icon(Icons.reply),
+                title: const Text('Reply'),
+                onTap: () => Navigator.of(context).pop('reply'),
+              ),
+            ListTile(
+              leading: const Icon(Icons.open_in_new),
+              title: const Text('Open email'),
+              onTap: () => Navigator.of(context).pop('open'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.forward),
+              title: const Text('Forward'),
+              onTap: () => Navigator.of(context).pop('forward'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (action) {
+      case 'reply':
+        setState(() => _replyTargetId = m.id);
+      case 'open':
+        _openOriginal(m);
+      case 'forward':
+        await _forward(m);
+    }
+  }
+
+  Future<void> _rename(OrganizationDetail org) async {
+    final mailbox = ref.read(selectedMailboxProvider);
+    if (mailbox == null) return;
+    final name = await showRenameDialog(
+      context,
+      current: org.customName ?? '',
+      original: org.originalName,
+      email: org.isPerson ? org.senders.firstOrNull?.email : null,
+    );
+    if (name == null || !mounted) return;
+    try {
+      await ref.read(conversationServiceProvider).renameConversation(mailbox.id, org.id, name);
+      ref.invalidate(organizationProvider((mailboxId: mailbox.id, organizationId: org.id)));
+      if (mounted) showMessage(context, name.isEmpty ? 'Original name restored' : 'Name saved');
+    } on Exception catch (e) {
+      if (mounted) showMessage(context, errorMessage(e), error: true);
+    }
+  }
+
+  Future<void> _block(OrganizationDetail org, List<ConversationMessage> messages) async {
+    final mailbox = ref.read(selectedMailboxProvider);
+    if (mailbox == null) return;
+    final latest = messages.where((m) => !m.isOutgoing).firstOrNull?.fromEmail.toLowerCase();
+    final senders = [
+      for (final s in org.senders.where((s) => !s.isBlocked))
+        (email: s.email, name: s.customName ?? s.displayName ?? s.email),
+    ]..sort((a, b) => a.email == latest ? -1 : (b.email == latest ? 1 : 0));
+    if (senders.isEmpty) return;
+    final email = await showBlockSenderDialog(context, senders: senders);
+    if (email == null || !mounted) return;
+    try {
+      await ref.read(conversationServiceProvider).blockSender(mailbox.id, email);
+      if (!mounted) return;
+      showMessage(context, 'Blocked $email');
+      if (senders.length <= 1) {
+        context.pop(); // The conversation is gone once its only sender is blocked.
+      } else {
+        ref.invalidate(organizationProvider((mailboxId: mailbox.id, organizationId: org.id)));
+      }
+    } on Exception catch (e) {
+      if (mounted) showMessage(context, errorMessage(e), error: true);
+    }
   }
 
   @override
@@ -102,7 +210,9 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
                         Text(
                           org.value == null
                               ? ''
-                              : (org.value!.domain ?? org.value!.senders.firstOrNull?.email ?? ''),
+                              : (org.value!.customName != null
+                                    ? org.value!.originalName
+                                    : (org.value!.domain ?? org.value!.senders.firstOrNull?.email ?? '')),
                           style: theme.textTheme.bodySmall,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -121,6 +231,26 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
               _searchField.clear();
               _query = '';
             }),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Conversation options',
+            enabled: org.value != null,
+            onSelected: (v) {
+              final o = org.value;
+              if (o == null) return;
+              if (v == 'rename') unawaited(_rename(o));
+              if (v == 'block') unawaited(_block(o, messages));
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'rename',
+                child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Rename contact'), contentPadding: EdgeInsets.zero, dense: true),
+              ),
+              PopupMenuItem(
+                value: 'block',
+                child: ListTile(leading: Icon(Icons.block), title: Text('Block sender'), contentPadding: EdgeInsets.zero, dense: true),
+              ),
+            ],
           ),
         ],
       ),
@@ -166,7 +296,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
                                   message: m,
                                   selected: target?.id == m.id && !m.isOutgoing,
                                   onOpen: () => _openOriginal(m),
-                                  onReply: m.isOutgoing ? null : () => setState(() => _replyTargetId = m.id),
+                                  onActions: () => _messageActions(m),
                                 ),
                               ],
                             );
@@ -226,12 +356,12 @@ class _DayChip extends StatelessWidget {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.selected, required this.onOpen, this.onReply});
+  const _Bubble({required this.message, required this.selected, required this.onOpen, required this.onActions});
 
   final ConversationMessage message;
   final bool selected;
   final VoidCallback onOpen;
-  final VoidCallback? onReply;
+  final VoidCallback onActions;
 
   @override
   Widget build(BuildContext context) {
@@ -243,10 +373,11 @@ class _Bubble extends StatelessWidget {
       alignment: outgoing ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
         onDoubleTap: onOpen,
+        onLongPress: onActions,
         child: Container(
           margin: const EdgeInsets.symmetric(vertical: 4),
           constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.84),
-          padding: const EdgeInsets.fromLTRB(12, 10, 6, 4),
+          padding: const EdgeInsets.fromLTRB(12, 6, 4, 4),
           decoration: BoxDecoration(
             color: outgoing ? theme.colorScheme.primaryContainer : theme.colorScheme.surface,
             borderRadius: BorderRadius.only(
@@ -260,20 +391,38 @@ class _Bubble extends StatelessWidget {
                 : (outgoing ? null : Border.all(color: theme.colorScheme.outlineVariant)),
           ),
           child: Semantics(
-            hint: 'Double tap to open the original email',
+            hint: 'Double tap to open the original email; long press for more',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (!outgoing)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6, bottom: 2),
-                    child: Text(
-                      m.senderName ?? m.fromEmail,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.primary),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: outgoing
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(right: 6, bottom: 2),
+                              child: Text(
+                                m.senderName ?? m.fromEmail,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.primary),
+                              ),
+                            ),
                     ),
-                  ),
+                    SizedBox.square(
+                      dimension: 24,
+                      child: IconButton(
+                        tooltip: 'Message options',
+                        padding: EdgeInsets.zero,
+                        iconSize: 18,
+                        onPressed: onActions,
+                        icon: Icon(Icons.expand_more, color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ),
+                  ],
+                ),
                 Padding(
                   padding: const EdgeInsets.only(right: 6),
                   child: Text.rich(
@@ -314,23 +463,10 @@ class _Bubble extends StatelessWidget {
                 ),
                 if (m.needsSummary)
                   Text('Summarizing…', style: theme.textTheme.labelSmall),
+                const SizedBox(height: 4),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    TextButton.icon(
-                      onPressed: onOpen,
-                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                      icon: const Icon(Icons.open_in_new, size: 16),
-                      label: const Text('Open email'),
-                    ),
-                    if (onReply != null)
-                      TextButton.icon(
-                        onPressed: onReply,
-                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                        icon: const Icon(Icons.reply, size: 16),
-                        label: const Text('Reply'),
-                      ),
-                    const SizedBox(width: 4),
                     Text(
                       m.date == null ? '' : DateFormat.jm().format(m.date!),
                       style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
@@ -342,6 +478,7 @@ class _Bubble extends StatelessWidget {
                     const SizedBox(width: 6),
                   ],
                 ),
+                const SizedBox(height: 4),
               ],
             ),
           ),

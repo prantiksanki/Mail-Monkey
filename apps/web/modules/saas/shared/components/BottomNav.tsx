@@ -2,28 +2,39 @@
 
 import { cn } from "@repo/ui";
 import {
-	BookUserIcon,
+	CalendarDaysIcon,
+	LayoutDashboardIcon,
 	MessagesSquareIcon,
 	MicIcon,
-	SparklesIcon,
-	UserCircleIcon,
+	WorkflowIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const TABS = [
+interface NavTab {
+	href: string;
+	label: string;
+	icon: typeof MicIcon;
+	/** Path prefixes that light this tab up. */
+	match: string[];
+	/** Exact paths only (the dashboard lives at /app itself). */
+	exact?: string[];
+	center?: boolean;
+}
+
+const TABS: NavTab[] = [
 	{
 		href: "/app/chats",
-		label: "Home",
+		label: "Chat",
 		icon: MessagesSquareIcon,
-		// Home also covers the classic inbox and the dashboard.
-		match: ["/app/chats", "/app/mailboxes"],
+		// Chat also covers the folders (Sent, Drafts…) and the directory.
+		match: ["/app/chats", "/app/mailboxes", "/app/directory"],
 	},
 	{
-		href: "/app/creator",
-		label: "Creator",
-		icon: SparklesIcon,
-		match: ["/app/creator", "/app/bookings", "/app/settings/my-page"],
+		href: "/app/calendar",
+		label: "Calendar",
+		icon: CalendarDaysIcon,
+		match: ["/app/calendar"],
 	},
 	{
 		href: "/app/voice",
@@ -33,23 +44,24 @@ const TABS = [
 		center: true,
 	},
 	{
-		href: "/app/directory",
-		label: "Directory",
-		icon: BookUserIcon,
-		match: ["/app/directory"],
+		href: "/app",
+		label: "Dashboard",
+		icon: LayoutDashboardIcon,
+		match: ["/app/analytics", "/app/activity", "/app/intelligence"],
+		exact: ["/app"],
 	},
 	{
-		href: "/app/profile",
-		label: "Profile",
-		icon: UserCircleIcon,
-		match: ["/app/profile", "/app/settings"],
+		href: "/app/rules",
+		label: "Rules",
+		icon: WorkflowIcon,
+		match: ["/app/rules"],
 	},
-] as const;
+];
 
 /**
  * Primary navigation: a fixed bottom bar on every screen size. It sits in the
  * normal page flow (not over the content), so nothing is hidden behind it.
- * Everything that used to live in the sidebar is reachable from Profile.
+ * Profile, settings and the mail folders live in the chat header menus.
  */
 export function BottomNav() {
 	const pathname = usePathname();
@@ -60,13 +72,15 @@ export function BottomNav() {
 		>
 			<ul className="mx-auto grid h-16 max-w-xl grid-cols-5 items-center">
 				{TABS.map((tab) => {
-					const active = tab.match.some(
-						(prefix) =>
-							pathname === prefix ||
-							pathname.startsWith(`${prefix}/`),
-					);
+					const active =
+						tab.exact?.includes(pathname) ||
+						tab.match.some(
+							(prefix) =>
+								pathname === prefix ||
+								pathname.startsWith(`${prefix}/`),
+						);
 					const Icon = tab.icon;
-					if ("center" in tab && tab.center) {
+					if (tab.center) {
 						return (
 							<li key={tab.href} className="flex justify-center">
 								<Link

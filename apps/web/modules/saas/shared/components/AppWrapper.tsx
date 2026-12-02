@@ -37,8 +37,8 @@ function AppContent({ children }: PropsWithChildren) {
 				</div>
 			</main>
 			{showNav && <BottomNav />}
-			{/* Global inbox assistant — hidden where the bottom of the screen is a composer. */}
-			{!fullBleed && <AiAssistantWidget />}
+			{/* Global inbox assistant — hidden where the bottom of the screen is a composer, and on the chat list (its corner holds the New chat button). */}
+			{!fullBleed && pathname !== "/app/chats" && <AiAssistantWidget />}
 		</div>
 	);
 }

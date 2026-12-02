@@ -110,8 +110,8 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
       return;
     }
     final dir = await getTemporaryDirectory();
-    _path = '${dir.path}/voice_cmd_${DateTime.now().millisecondsSinceEpoch}.m4a';
-    await _recorder.start(const RecordConfig(numChannels: 1, bitRate: 64000), path: _path!);
+    _path = '${dir.path}/voice_cmd_${DateTime.now().millisecondsSinceEpoch}.wav';
+    await _recorder.start(const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1), path: _path!);
     setState(() => _phase = _Phase.listening);
     _limit = Timer(_maxRecording, () => unawaited(_stopAndSend()));
   }
@@ -126,7 +126,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
     setState(() => _phase = _Phase.transcribing);
     try {
       final bytes = await File(path).readAsBytes();
-      final text = (await ref.read(aiServiceProvider).transcribe(bytes, mediaType: 'audio/mp4')).trim();
+      final text = (await ref.read(aiServiceProvider).transcribe(bytes, mediaType: 'audio/wav')).trim();
       if (!mounted) return;
       if (text.isEmpty) {
         showMessage(context, "I didn't catch that — try again.");

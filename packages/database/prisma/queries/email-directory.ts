@@ -135,7 +135,9 @@ export async function assignEmailsToDirectory(
 
 export interface ConversationListItem {
 	organizationId: string;
+	/** Custom name if the user renamed it, else the derived name. */
 	name: string;
+	originalName: string;
 	kind: string;
 	domain: string | null;
 	avatarUrl: string | null;
@@ -157,7 +159,13 @@ export interface ConversationListItem {
  */
 export async function listEmailConversations(
 	mailboxId: string,
-	opts: { search?: string; limit: number; offset: number },
+	opts: {
+		search?: string;
+		limit: number;
+		offset: number;
+		/** Extra email filter (category tab): only matching emails count. */
+		where?: Prisma.EmailWhereInput;
+	},
 ): Promise<{ items: ConversationListItem[]; total: number }> {
 	const search = opts.search?.trim();
 	let orgFilter: string[] | undefined;
@@ -167,6 +175,7 @@ export async function listEmailConversations(
 				mailboxId,
 				OR: [
 					{ name: { contains: search, mode: "insensitive" } },
+					{ customName: { contains: search, mode: "insensitive" } },
 					{ domain: { contains: search, mode: "insensitive" } },
 					{
 						senders: {
@@ -180,6 +189,12 @@ export async function listEmailConversations(
 									},
 									{
 										displayName: {
+											contains: search,
+											mode: "insensitive",
+										},
+									},
+									{
+										customName: {
 											contains: search,
 											mode: "insensitive",
 										},
@@ -198,9 +213,24 @@ export async function listEmailConversations(
 		}
 	}
 
-	const base = {
-		...visibleEmail(mailboxId),
-		organizationId: orgFilter ? { in: orgFilter } : { not: null },
+	const blocked = await getBlockedSenderEmails(mailboxId);
+	const base: Prisma.EmailWhereInput = {
+		AND: [
+			visibleEmail(mailboxId),
+			{ organizationId: orgFilter ? { in: orgFilter } : { not: null } },
+			...(opts.where ? [opts.where] : []),
+			...(blocked.length > 0
+				? [
+						{
+							NOT: {
+								senderIdentity: {
+									normalizedEmail: { in: blocked },
+								},
+							},
+						},
+					]
+				: []),
+		],
 	};
 	const [latest, unread, important] = await Promise.all([
 		db.email.groupBy({
@@ -211,16 +241,20 @@ export async function listEmailConversations(
 		}),
 		db.email.groupBy({
 			by: ["organizationId"],
-			where: { ...base, isUnread: true, isOutgoing: false },
+			where: { AND: [base, { isUnread: true, isOutgoing: false }] },
 			_count: { _all: true },
 		}),
 		db.email.groupBy({
 			by: ["organizationId"],
 			where: {
-				...base,
-				isUnread: true,
-				isOutgoing: false,
-				labelIds: { has: "IMPORTANT" },
+				AND: [
+					base,
+					{
+						isUnread: true,
+						isOutgoing: false,
+						labelIds: { has: "IMPORTANT" },
+					},
+				],
 			},
 			_count: { _all: true },
 		}),
@@ -248,7 +282,7 @@ export async function listEmailConversations(
 			where: { mailboxId, id: { in: ids } },
 		}),
 		db.email.findMany({
-			where: { ...visibleEmail(mailboxId), organizationId: { in: ids } },
+			where: { AND: [base, { organizationId: { in: ids } }] },
 			orderBy: { internalDate: "desc" },
 			distinct: ["organizationId"],
 			select: {
@@ -276,7 +310,8 @@ export async function listEmailConversations(
 		}
 		items.push({
 			organizationId: id,
-			name: org.name,
+			name: org.customName || org.name,
+			originalName: org.name,
 			kind: org.kind,
 			domain: org.domain,
 			avatarUrl: org.avatarUrl,
@@ -341,6 +376,12 @@ export async function listEmailSenders(
 							},
 						},
 						{
+							customName: {
+								contains: search,
+								mode: "insensitive" as const,
+							},
+						},
+						{
 							domain: {
 								contains: search,
 								mode: "insensitive" as const,
@@ -357,7 +398,14 @@ export async function listEmailSenders(
 			skip: opts.offset,
 			take: opts.limit,
 			include: {
-				organization: { select: { id: true, name: true, kind: true } },
+				organization: {
+					select: {
+						id: true,
+						name: true,
+						customName: true,
+						kind: true,
+					},
+				},
 				_count: { select: { emails: true } },
 			},
 		}),
@@ -426,7 +474,11 @@ export async function listConversationEmails(
 			labelIds: true,
 			internalDate: true,
 			senderIdentity: {
-				select: { displayName: true, normalizedEmail: true },
+				select: {
+					displayName: true,
+					customName: true,
+					normalizedEmail: true,
+				},
 			},
 		},
 	});
@@ -447,6 +499,72 @@ export async function listUnreadConversationEmailIds(
 		take: limit,
 	});
 	return rows.map((r) => r.id);
+}
+
+/** Marks many emails read in one statement (drops the UNREAD label too). */
+export async function markEmailsRead(mailboxId: string, ids: string[]) {
+	if (ids.length === 0) {
+		return;
+	}
+	await db.$executeRaw`UPDATE "email" SET "isUnread" = false, "labelIds" = array_remove("labelIds", 'UNREAD') WHERE "mailboxId" = ${mailboxId} AND "id" = ANY(${ids}::text[])`;
+}
+
+// ── Contact names & blocking ────────────────────────────────────────────────
+
+/** Sets (or clears, with null) the user's name for a conversation. */
+export async function renameEmailOrganization(
+	mailboxId: string,
+	organizationId: string,
+	customName: string | null,
+) {
+	const { count } = await db.emailOrganization.updateMany({
+		where: { id: organizationId, mailboxId },
+		data: { customName },
+	});
+	return count > 0;
+}
+
+/** Sets (or clears, with null) the user's name for one sender address. */
+export async function renameEmailSender(
+	mailboxId: string,
+	senderId: string,
+	customName: string | null,
+) {
+	const { count } = await db.emailSender.updateMany({
+		where: { id: senderId, mailboxId },
+		data: { customName },
+	});
+	return count > 0;
+}
+
+export async function getBlockedSenderEmails(mailboxId: string) {
+	const rows = await db.blockedSender.findMany({
+		where: { mailboxId },
+		select: { email: true },
+	});
+	return rows.map((r) => r.email);
+}
+
+export async function listBlockedSenders(mailboxId: string) {
+	return db.blockedSender.findMany({
+		where: { mailboxId },
+		orderBy: { createdAt: "desc" },
+	});
+}
+
+export async function blockSender(mailboxId: string, email: string) {
+	return db.blockedSender.upsert({
+		where: { mailboxId_email: { mailboxId, email } },
+		create: { mailboxId, email },
+		update: {},
+	});
+}
+
+export async function unblockSender(mailboxId: string, email: string) {
+	const { count } = await db.blockedSender.deleteMany({
+		where: { mailboxId, email },
+	});
+	return count > 0;
 }
 
 // ── AI summaries ────────────────────────────────────────────────────────────

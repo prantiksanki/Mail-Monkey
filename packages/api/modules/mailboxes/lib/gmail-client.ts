@@ -321,6 +321,7 @@ export async function listHistory(
 		maxResults?: number;
 		historyTypes?: string[];
 		labelId?: string;
+		pageToken?: string;
 	} = {},
 ) {
 	return callGmail(accountId, "history.list", async (gmail) => {
@@ -330,8 +331,17 @@ export async function listHistory(
 			maxResults: opts.maxResults,
 			historyTypes: opts.historyTypes,
 			labelId: opts.labelId,
+			pageToken: opts.pageToken,
 		});
 		return res.data;
+	});
+}
+
+/** The mailbox's current history id — the starting point for history sync. */
+export async function getCurrentHistoryId(accountId: string) {
+	return callGmail(accountId, "getProfile", async (gmail) => {
+		const res = await gmail.users.getProfile({ userId: "me" });
+		return res.data.historyId ?? null;
 	});
 }
 
