@@ -65,6 +65,8 @@ export default defineConfig({
 		url: "http://localhost:3000",
 		reuseExistingServer: !process.env.CI,
 		stdout: "pipe",
-		timeout: 180 * 1000,
+		// Covers a cold `next build` + `next start` on CI (the build alone now
+		// takes ~3 minutes there).
+		timeout: 10 * 60 * 1000,
 	},
 });
