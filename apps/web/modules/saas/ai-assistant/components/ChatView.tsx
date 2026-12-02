@@ -24,6 +24,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ActionConfirmationCard } from "./ActionConfirmationCard";
 import { EmailCitationCard } from "./EmailCitationCard";
+import type { DraftEdit } from "./EmailDraftEditor";
 import { Markdown } from "./Markdown";
 
 /** Tool names that require an inline confirm/cancel card before executing. */
@@ -72,6 +73,9 @@ export function ChatView({
 	const [input, setInput] = useState(initialInput ?? "");
 	const messagesContainerRef = useRef<HTMLDivElement>(null);
 	const firstSentRef = useRef(initialMessages.length > 0);
+	// The user's edits to drafted emails, by tool-call id; sent with the
+	// approval so the server sends the edited version.
+	const toolEditsRef = useRef<Record<string, DraftEdit>>({});
 
 	const { recordingState, elapsedSeconds, startRecording, stopRecording } =
 		useVoiceRecording((text) => {
@@ -100,6 +104,7 @@ export function ChatView({
 							timeZone:
 								Intl.DateTimeFormat().resolvedOptions()
 									.timeZone,
+							toolEdits: toolEditsRef.current,
 						},
 						{ signal: options.abortSignal },
 					),
@@ -227,6 +232,7 @@ export function ChatView({
 								const toolPart = part as unknown as {
 									type: string;
 									state: string;
+									toolCallId?: string;
 									input?: Record<string, unknown>;
 									output?: unknown;
 									errorText?: string;
@@ -248,9 +254,19 @@ export function ChatView({
 										output={toolPart.output}
 										errorText={toolPart.errorText}
 										approved={toolPart.approval?.approved}
-										onRespond={(approved) => {
+										onRespond={(approved, edit) => {
 											if (!toolPart.approval?.id) {
 												return;
+											}
+											if (
+												approved &&
+												edit &&
+												toolPart.toolCallId &&
+												Object.keys(edit).length > 0
+											) {
+												toolEditsRef.current[
+													toolPart.toolCallId
+												] = edit;
 											}
 											addToolApprovalResponse({
 												id: toolPart.approval.id,

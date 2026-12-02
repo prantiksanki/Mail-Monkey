@@ -5,6 +5,7 @@ import { eventIteratorToStream } from "@orpc/client";
 import { cn } from "@repo/ui";
 import { ActionConfirmationCard } from "@saas/ai-assistant/components/ActionConfirmationCard";
 import { GATED_TOOL_NAMES } from "@saas/ai-assistant/components/ChatView";
+import type { DraftEdit } from "@saas/ai-assistant/components/EmailDraftEditor";
 import { useCreateConversationMutation } from "@saas/ai-assistant/lib/ai-assistant-api";
 import { useActiveMailboxId } from "@saas/conversations/lib/conversations-api";
 import { useVoiceRecording } from "@shared/hooks/use-voice-recording";
@@ -24,6 +25,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useLiveTranscript } from "../lib/use-live-transcript";
 
 type Phase = "idle" | "listening" | "transcribing" | "thinking" | "speaking";
 
@@ -67,8 +69,41 @@ export function VoiceAssistantScreen() {
 		},
 		[conversationId, createConversation],
 	);
-	const { recordingState, elapsedSeconds, startRecording, stopRecording } =
-		useVoiceRecording(onTranscript);
+	// Live captions while speaking (browser recognizer); also the fallback
+	// command if server transcription fails.
+	const live = useLiveTranscript();
+	const liveTextRef = useRef("");
+	liveTextRef.current = live.text;
+	const onTranscribeError = useCallback(
+		(message: string) => {
+			const fallback = liveTextRef.current.trim();
+			if (fallback) {
+				onTranscript(fallback);
+			} else {
+				toast.error(message);
+			}
+		},
+		[onTranscript],
+	);
+	const recording = useVoiceRecording(
+		onTranscript,
+		"authenticated",
+		onTranscribeError,
+	);
+	const { recordingState, elapsedSeconds } = recording;
+	const startRecording = () => {
+		live.start();
+		recording.startRecording();
+	};
+	const stopRecording = () => {
+		live.stop();
+		recording.stopRecording();
+	};
+	// While speaking, show what is being understood word by word.
+	const shownHeard =
+		recordingState === "idle"
+			? heard
+			: live.text || (recordingState === "recording" ? "…" : heard);
 
 	return (
 		<div className="relative flex h-full flex-col items-center bg-background px-6 py-6">
@@ -116,7 +151,7 @@ export function VoiceAssistantScreen() {
 					elapsedSeconds={elapsedSeconds}
 					startRecording={startRecording}
 					stopRecording={stopRecording}
-					heard={heard}
+					heard={shownHeard}
 					muted={muted}
 				/>
 			) : (
@@ -136,7 +171,7 @@ export function VoiceAssistantScreen() {
 							: startRecording()
 					}
 					onStop={stopRecording}
-					heard={heard}
+					heard={shownHeard}
 					reply=""
 					disabled={!mailboxId}
 				/>
@@ -170,6 +205,8 @@ function VoiceSession({
 }) {
 	const [speaking, setSpeaking] = useState(false);
 	const spokenIds = useRef(new Set<string>());
+	// The user's edits to drafted emails, by tool-call id (sent with approval).
+	const toolEditsRef = useRef<Record<string, DraftEdit>>({});
 	const { messages, status, sendMessage, addToolApprovalResponse, stop } =
 		useChat({
 			id: conversationId,
@@ -188,6 +225,7 @@ function VoiceSession({
 								timeZone:
 									Intl.DateTimeFormat().resolvedOptions()
 										.timeZone,
+								toolEdits: toolEditsRef.current,
 							},
 							{ signal: options.abortSignal },
 						),
@@ -244,6 +282,7 @@ function VoiceSession({
 	) as unknown as Array<{
 		type: string;
 		state: string;
+		toolCallId?: string;
 		input?: Record<string, unknown>;
 		approval?: { id: string };
 	}>;
@@ -291,9 +330,17 @@ function VoiceSession({
 					toolName={part.type.slice("tool-".length)}
 					state={part.state}
 					input={part.input ?? {}}
-					onRespond={(approved) => {
+					onRespond={(approved, edit) => {
 						if (!part.approval?.id) {
 							return;
+						}
+						if (
+							approved &&
+							edit &&
+							part.toolCallId &&
+							Object.keys(edit).length > 0
+						) {
+							toolEditsRef.current[part.toolCallId] = edit;
 						}
 						addToolApprovalResponse({
 							id: part.approval.id,
@@ -386,8 +433,16 @@ function VoiceStage({
 			</div>
 
 			{heard && (
-				<p className="max-w-xl text-center text-muted-foreground">
-					“{heard}”
+				<p
+					aria-live="polite"
+					className={cn(
+						"max-w-xl text-center",
+						phase === "listening"
+							? "text-foreground text-lg"
+							: "text-muted-foreground",
+					)}
+				>
+					{phase === "listening" ? heard : `“${heard}”`}
 				</p>
 			)}
 			{reply && (

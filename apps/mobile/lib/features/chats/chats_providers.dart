@@ -294,3 +294,9 @@ final messageDetailsProvider = FutureProvider.autoDispose
 final blockedSendersProvider = FutureProvider.autoDispose.family<List<BlockedSender>, String>(
   (ref, mailboxId) => ref.watch(conversationServiceProvider).blockedSenders(mailboxId),
 );
+
+/// The user's address book (name ↔ email); the assistant looks names up here.
+final savedContactsProvider = FutureProvider.autoDispose.family<List<SavedContact>, String>(
+  (ref, search) async =>
+      (await ref.watch(conversationServiceProvider).savedContacts(search: search.isEmpty ? null : search)).contacts,
+);

@@ -38,8 +38,9 @@ import {
 } from "../lib/conversations-api";
 import { BlockSenderDialog, RenameDialog } from "./ConversationDialogs";
 import { OrgAvatar } from "./OrgAvatar";
+import { SavedContacts } from "./SavedContacts";
 
-const VIEWS = ["organizations", "senders", "blocked"] as const;
+const VIEWS = ["saved", "organizations", "senders", "blocked"] as const;
 
 /**
  * Email directory: organizations (grouped by verified domain; personal
@@ -89,12 +90,16 @@ export function DirectoryPage() {
 				}
 			>
 				<TabsList>
+					<TabsTrigger value="saved">Saved</TabsTrigger>
 					<TabsTrigger value="organizations">
 						Organizations
 					</TabsTrigger>
 					<TabsTrigger value="senders">Senders</TabsTrigger>
 					<TabsTrigger value="blocked">Blocked</TabsTrigger>
 				</TabsList>
+				<TabsContent value="saved">
+					<SavedContacts search={search} />
+				</TabsContent>
 				<TabsContent value="organizations">
 					<Organizations mailboxId={mailboxId} search={search} />
 				</TabsContent>

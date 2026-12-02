@@ -238,6 +238,12 @@ export const BlockedSenderScalarFieldEnumSchema = z.enum(['id', 'mailboxId', 'em
 
 export type BlockedSenderScalarFieldEnum = z.infer<typeof BlockedSenderScalarFieldEnumSchema>;
 
+// File: SavedContactScalarFieldEnum.schema.ts
+
+export const SavedContactScalarFieldEnumSchema = z.enum(['id', 'userId', 'name', 'email', 'createdAt', 'updatedAt'])
+
+export type SavedContactScalarFieldEnum = z.infer<typeof SavedContactScalarFieldEnumSchema>;
+
 // File: SortOrder.schema.ts
 
 export const SortOrderSchema = z.enum(['asc', 'desc'])
@@ -1077,4 +1083,18 @@ export const BlockedSenderSchema = z.object({
 });
 
 export type BlockedSenderType = z.infer<typeof BlockedSenderSchema>;
+
+
+// File: SavedContact.schema.ts
+
+export const SavedContactSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
+
+export type SavedContactType = z.infer<typeof SavedContactSchema>;
 

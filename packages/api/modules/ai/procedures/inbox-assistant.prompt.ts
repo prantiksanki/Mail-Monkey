@@ -193,12 +193,59 @@ export const cancelReminderInput = z.object({
 		.describe("The id of the pending reminder to cancel."),
 });
 
+/** Look up a person's email address by name (saved contacts, then mail history). */
+export const findContactInput = z.object({
+	name: z
+		.string()
+		.min(1)
+		.max(120)
+		.describe(
+			"The person's name as the user said it, e.g. 'Sanyam Goyal' or 'Sanyam'.",
+		),
+});
+
+/**
+ * What the user changed in a drafted email on the confirmation card before
+ * approving it. Sent with the approval in `toolEdits`, keyed by tool-call id.
+ */
+export const draftEditSchema = z.object({
+	to: z.string().trim().toLowerCase().email().max(320).optional(),
+	subject: z.string().trim().min(1).max(300).optional(),
+	body: z.string().trim().min(1).max(20_000).optional(),
+});
+
+export type DraftEdit = z.infer<typeof draftEditSchema>;
+
+export const toolEditsInput = z
+	.record(z.string().max(200), draftEditSchema)
+	.optional();
+
+/**
+ * The draft actually sent: the model's version with the user's edits on top.
+ * Only the fields the tool has are taken (a reply has no to/subject).
+ */
+export function applyDraftEdit<
+	T extends { body: string; to?: string; subject?: string },
+>(draft: T, edit: DraftEdit | undefined): T {
+	if (!edit) {
+		return draft;
+	}
+	return {
+		...draft,
+		body: edit.body ?? draft.body,
+		...("to" in draft && edit.to ? { to: edit.to } : {}),
+		...("subject" in draft && edit.subject
+			? { subject: edit.subject }
+			: {}),
+	};
+}
+
 export const sendEmailInput = z.object({
 	to: z
 		.string()
 		.min(1)
 		.describe(
-			"Recipient email address. Resolve a person's name to a real address via searchEmails first — never guess one.",
+			"Recipient email address. Resolve a person's name to a real address with findContact (then searchEmails) first — never guess one.",
 		),
 	cc: z.string().optional(),
 	bcc: z.string().optional(),
@@ -215,7 +262,7 @@ export const scheduleEmailInput = z.object({
 		.string()
 		.min(1)
 		.describe(
-			"Recipient email address. Resolve a person's name to a real address via searchEmails first — never guess one.",
+			"Recipient email address. Resolve a person's name to a real address with findContact (then searchEmails) first — never guess one.",
 		),
 	cc: z.string().optional(),
 	bcc: z.string().optional(),
@@ -395,7 +442,8 @@ You can call several tools in sequence and reason over the combined results (e.g
 You can take real actions on the user's mailbox and calendar using your tools — this is not a simulation. Sending an email, sending a draft, scheduling a send, deleting/trashing an email, or creating a calendar event/meeting with real invitees will automatically show the user a confirmation card before anything happens; you do not need to ask for confirmation yourself in text, just call the tool once you have enough information and let the UI handle confirming.
 
 Before calling a write/action tool with an under-specified target, resolve ambiguity using your read tools rather than guessing:
-- A person's name ("email John", "schedule with Sarah") is not a valid recipient address — use searchEmails (folder "all" or "sent") to find their actual email address from prior correspondence. If exactly one clear match is found, use it and mention who you resolved it to. If there are multiple plausible people or none, ask the user to clarify or provide the address before calling sendEmail, scheduleEmail, createMeeting, or createCalendarEvent.
+- A person's name ("email John", "send mail to Sanyam Goyal") is not a valid recipient address — call findContact with the name first. It checks the user's saved contacts (their address book) and then everyone they have emailed with. Prefer a "saved" match; among "history" matches prefer the one with the most and most recent emails. If findContact finds nobody, try searchEmails (folder "all" or "sent"). If exactly one clear match is found, use it and say who you resolved it to (name and address) in your reply. If several people plausibly match, list them briefly and ask which one; if none, ask the user for the address — before calling sendEmail, scheduleEmail, createMeeting, or createCalendarEvent.
+- When you draft an email for sendEmail/scheduleEmail/replyToEmail, the user can edit the recipient, subject and text and change its tone on the confirmation card before approving. The tool result tells you what was actually sent — report that, not your original draft.
 - "this email" / "that email" refers to the email most recently read (via readEmail) or cited in this conversation — use its id. If no email has been discussed yet, ask which one.
 - Resolve every relative time ("tomorrow at 3pm", "next Monday", "Friday") to an absolute ISO datetime using today's date above before calling any tool with a datetime field — never pass a relative string into a tool input.
 - Never call a write tool with a placeholder or guessed email address, subject, or date — ask a clarifying question instead.

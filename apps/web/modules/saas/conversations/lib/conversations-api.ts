@@ -445,3 +445,61 @@ export function useInfiniteScrollTrigger(
 	}, [enabled, rootMargin]);
 	return ref;
 }
+
+export type SavedContact = Awaited<
+	ReturnType<typeof orpcClient.directory.savedContacts.list>
+>["contacts"][number];
+
+/** The user's address book (name ↔ email), also used by the assistant. */
+export function useSavedContactsQuery(search: string) {
+	return useInfiniteQuery({
+		queryKey: ["saved-contacts", search],
+		queryFn: ({ pageParam }) =>
+			orpcClient.directory.savedContacts.list({
+				search: search || undefined,
+				limit: 50,
+				offset: pageParam,
+			}),
+		initialPageParam: 0,
+		getNextPageParam: (last, pages) => {
+			const loaded = pages.reduce((n, p) => n + p.contacts.length, 0);
+			return loaded < last.total ? loaded : undefined;
+		},
+	});
+}
+
+export function useSaveContactMutation() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async (input: {
+			id?: string;
+			name: string;
+			email: string;
+		}) => {
+			if (input.id) {
+				await orpcClient.directory.savedContacts.update({
+					id: input.id,
+					name: input.name,
+					email: input.email,
+				});
+			} else {
+				await orpcClient.directory.savedContacts.create({
+					name: input.name,
+					email: input.email,
+				});
+			}
+		},
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: ["saved-contacts"] }),
+	});
+}
+
+export function useDeleteSavedContactMutation() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) =>
+			orpcClient.directory.savedContacts.remove({ id }),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: ["saved-contacts"] }),
+	});
+}

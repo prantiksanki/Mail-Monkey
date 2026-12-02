@@ -1,8 +1,18 @@
+import { ORPCError } from "@orpc/server";
+import { generateWithSarvam } from "@repo/ai";
+import { logger } from "@repo/logs";
 import { z } from "zod";
 import { userExpensiveLimiter } from "../../../orpc/middleware/rate-limit-user";
 import { protectedProcedure } from "../../../orpc/procedures";
 import { verifyMailboxOwnership } from "../../mailboxes/lib/ownership";
 import { summarizeEmails } from "../lib/email-summarization-service";
+import {
+	buildEmailTonePrompt,
+	EMAIL_TONE_SYSTEM_PROMPT,
+	EMAIL_TONES,
+	MAX_DRAFT_CHARS,
+	RewrittenEmailSchema,
+} from "../lib/email-tone.prompt";
 import { generateSmartReplies } from "../lib/smart-reply-service";
 
 /** Cached AI summaries for up to 20 emails; generates the missing ones. */
@@ -66,4 +76,60 @@ export const smartRepliesProcedure = protectedProcedure
 			userName: context.user.name,
 		});
 		return { options };
+	});
+
+/**
+ * Rewrites a drafted email in a chosen tone (voice assistant / chat draft
+ * editor). Sends nothing — the user still confirms the send separately.
+ */
+export const rewriteEmailProcedure = protectedProcedure
+	.use(userExpensiveLimiter)
+	.route({
+		method: "POST",
+		path: "/ai/rewrite-email",
+		tags: ["AI"],
+		summary: "Rewrite a draft email in a tone",
+	})
+	.input(
+		z.object({
+			tone: z.enum(EMAIL_TONES),
+			subject: z.string().max(300).default(""),
+			body: z
+				.string()
+				.trim()
+				.min(1, "The email is empty")
+				.max(MAX_DRAFT_CHARS),
+		}),
+	)
+	.handler(async ({ input, context }) => {
+		if (!process.env.SARVAM_API_KEY) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "AI rewriting is not available",
+			});
+		}
+		try {
+			const result = await generateWithSarvam({
+				schema: RewrittenEmailSchema,
+				temperature: 0.5,
+				system: EMAIL_TONE_SYSTEM_PROMPT,
+				prompt: buildEmailTonePrompt({
+					tone: input.tone,
+					subject: input.subject,
+					body: input.body,
+					userName: context.user.name,
+				}),
+			});
+			return {
+				tone: input.tone,
+				subject: input.subject ? result.subject || input.subject : "",
+				body: result.body,
+			};
+		} catch (error) {
+			logger.warn("[rewrite-email] Failed", {
+				error: error instanceof Error ? error.message : String(error),
+			});
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Couldn't rewrite the email. Try again.",
+			});
+		}
 	});

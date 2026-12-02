@@ -179,4 +179,23 @@ class ConversationService {
         '${_mb(mailboxId)}/conversation-messages/${Uri.encodeComponent(messageId)}/forward',
         body: {'to': to, if (note != null && note.isNotEmpty) 'note': note},
       );
+
+  /// The user's address book (name ↔ email); the assistant looks names up here.
+  Future<({List<SavedContact> contacts, int total})> savedContacts({String? search, int offset = 0}) async {
+    final data = asMap(
+      await _api.get('/saved-contacts', query: {'search': search, 'limit': 50, 'offset': offset}),
+    );
+    return (
+      contacts: asMapList(data['contacts']).map(SavedContact.fromJson).toList(),
+      total: readInt(data, 'total'),
+    );
+  }
+
+  /// Creates the contact, or updates it when [id] is given.
+  Future<void> saveContact({String? id, required String name, required String email}) => id == null
+      ? _api.post('/saved-contacts', body: {'name': name, 'email': email})
+      : _api.post('/saved-contacts/${Uri.encodeComponent(id)}', body: {'name': name, 'email': email});
+
+  Future<void> deleteContact(String id) =>
+      _api.post('/saved-contacts/${Uri.encodeComponent(id)}/delete', body: <String, dynamic>{});
 }

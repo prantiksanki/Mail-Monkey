@@ -3,6 +3,7 @@ import { composeVoiceEmailAnonymous } from "./procedures/compose-voice-email-ano
 import { createAiConversation } from "./procedures/create-conversation";
 import { deleteAiConversation } from "./procedures/delete-conversation";
 import {
+	rewriteEmailProcedure,
 	smartRepliesProcedure,
 	summarizeEmailsProcedure,
 } from "./procedures/email-ai";
@@ -36,4 +37,5 @@ export const aiRouter = {
 	// Conversational inbox
 	summarizeEmails: summarizeEmailsProcedure,
 	smartReplies: smartRepliesProcedure,
+	rewriteEmail: rewriteEmailProcedure,
 };
