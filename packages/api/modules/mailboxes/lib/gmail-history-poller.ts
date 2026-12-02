@@ -21,7 +21,12 @@ declare global {
  * hot-reload doesn't stack intervals.
  */
 export function startGmailHistoryPoller() {
-	if (globalThis.__gmailHistoryPoller) {
+	// `next build` imports the API while collecting page data; a build must
+	// never sync real mailboxes (it may run with production credentials).
+	if (
+		globalThis.__gmailHistoryPoller ||
+		process.env.NEXT_PHASE === "phase-production-build"
+	) {
 		return;
 	}
 
