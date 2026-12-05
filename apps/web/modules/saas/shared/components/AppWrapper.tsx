@@ -16,7 +16,7 @@ function AppContent({ children }: PropsWithChildren) {
 		<div className="bg-background h-screen overflow-hidden">
 			<NavBar />
 			<div
-				className={cn("flex h-screen", {
+				className={cn("flex h-screen max-md:pb-18", {
 					"md:ml-[var(--sidebar-width-collapsed)]":
 						useSidebarLayout && isCollapsed,
 					"md:ml-[var(--sidebar-width)]":
