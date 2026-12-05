@@ -11,6 +11,7 @@ import { notificationsRouter } from "../modules/notifications/router";
 import { organizationsRouter } from "../modules/organizations/router";
 import { paymentTrackingRouter } from "../modules/payment-tracking/router";
 import { paymentsRouter } from "../modules/payments/router";
+import { pushRouter } from "../modules/push/router";
 import { telemetryRouter } from "../modules/telemetry/router";
 import { usersRouter } from "../modules/users/router";
 import { publicProcedure } from "./procedures";
@@ -28,6 +29,7 @@ export const router = publicProcedure.router({
 	ai: aiRouter,
 	mailboxes: mailboxesRouter,
 	directory: directoryRouter,
+	push: pushRouter,
 	notifications: notificationsRouter,
 	telemetry: telemetryRouter,
 });

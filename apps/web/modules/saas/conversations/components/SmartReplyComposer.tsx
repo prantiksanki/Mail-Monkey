@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "@repo/ui";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -12,16 +11,27 @@ import {
 	AlertDialogTitle,
 } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
-import { Input } from "@repo/ui/components/input";
 import { Textarea } from "@repo/ui/components/textarea";
-import { SendIcon, SparklesIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import {
+	Loader2Icon,
+	PaperclipIcon,
+	SendIcon,
+	SparklesIcon,
+	XIcon,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+	formatBytes,
+	toAttachmentPayloads,
+	validateFiles,
+} from "../lib/attachments";
 import type { ConversationMessage } from "../lib/conversations-api";
 import {
 	useReplyMutation,
 	useSmartRepliesMutation,
 } from "../lib/conversations-api";
+import { AttachmentChips } from "./AttachmentChips";
 
 interface ReplyOption {
 	style: string;
@@ -30,47 +40,51 @@ interface ReplyOption {
 }
 
 /**
- * Bottom composer: a short instruction becomes 3–4 AI reply options. The
- * user picks one, can edit it, and must confirm before it is sent — in the
- * original thread of the email being replied to.
+ * WhatsApp-style composer at the bottom of a conversation:
+ *   📎 attach files · type a reply (✨ drafts AI replies) · send.
+ * Picking an AI draft fills the box so it can be edited. Every send asks for
+ * confirmation and goes to the original email's thread, with attachments as
+ * real email attachments. Choosing Reply on a message bumps `draftRequest`,
+ * which drafts AI replies for it right away.
  */
 export function SmartReplyComposer({
 	mailboxId,
 	target,
 	onClearTarget,
+	draftRequest = 0,
 }: {
 	mailboxId: string | null;
 	/** The received email being replied to. */
 	target: ConversationMessage | null;
 	onClearTarget?: () => void;
+	/** Changes whenever the user asks for AI replies to `target`. */
+	draftRequest?: number;
 }) {
-	const [instruction, setInstruction] = useState("");
+	const [text, setText] = useState("");
+	const [files, setFiles] = useState<File[]>([]);
 	const [options, setOptions] = useState<ReplyOption[] | null>(null);
-	const [selected, setSelected] = useState<number | null>(null);
-	const [draft, setDraft] = useState("");
 	const [confirming, setConfirming] = useState(false);
+	const fileInput = useRef<HTMLInputElement>(null);
 	const generate = useSmartRepliesMutation(mailboxId);
 	const reply = useReplyMutation(mailboxId);
 
-	const reset = () => {
-		setOptions(null);
-		setSelected(null);
-		setDraft("");
-		setInstruction("");
-	};
+	// Reply on a message → draft replies for it right away.
+	const lastDraftRequest = useRef(draftRequest);
+	useEffect(() => {
+		if (draftRequest !== lastDraftRequest.current && target) {
+			lastDraftRequest.current = draftRequest;
+			onGenerate();
+		}
+	});
 
 	const onGenerate = () => {
-		if (!target || !instruction.trim()) {
+		if (!target) {
 			return;
 		}
 		generate.mutate(
-			{ messageId: target.id, instruction: instruction.trim() },
+			{ messageId: target.id, instruction: text.trim() },
 			{
-				onSuccess: (res) => {
-					setOptions(res.options);
-					setSelected(null);
-					setDraft("");
-				},
+				onSuccess: (res) => setOptions(res.options),
 				onError: (err) =>
 					toast.error(
 						err instanceof Error
@@ -81,28 +95,41 @@ export function SmartReplyComposer({
 		);
 	};
 
-	const onSend = () => {
-		if (!target || !draft.trim()) {
+	const addFiles = (picked: FileList | null) => {
+		if (!picked?.length) {
 			return;
 		}
-		reply.mutate(
-			{ messageId: target.id, body: draft.trim() },
-			{
-				onSuccess: () => {
-					toast.success("Reply sent");
-					setConfirming(false);
-					reset();
-				},
-				onError: (err) => {
-					setConfirming(false);
-					toast.error(
-						err instanceof Error
-							? err.message
-							: "Could not send the reply",
-					);
-				},
-			},
-		);
+		const next = [...files, ...Array.from(picked)];
+		const problem = validateFiles(next);
+		if (problem) {
+			toast.error(problem);
+			return;
+		}
+		setFiles(next);
+	};
+
+	const onSend = async () => {
+		if (!target || (!text.trim() && files.length === 0)) {
+			return;
+		}
+		try {
+			const attachments = await toAttachmentPayloads(files);
+			await reply.mutateAsync({
+				messageId: target.id,
+				body: text.trim(),
+				attachments,
+			});
+			toast.success("Reply sent");
+			setText("");
+			setFiles([]);
+			setOptions(null);
+		} catch (err) {
+			toast.error(
+				err instanceof Error ? err.message : "Could not send the reply",
+			);
+		} finally {
+			setConfirming(false);
+		}
 	};
 
 	if (!target) {
@@ -114,9 +141,10 @@ export function SmartReplyComposer({
 	}
 
 	const recipient = target.fromEmail || target.from;
+	const canSend = !reply.isPending && (!!text.trim() || files.length > 0);
 
 	return (
-		<div className="space-y-3 border-t bg-card px-3 py-3 sm:px-4">
+		<div className="space-y-2 border-t bg-card px-3 py-3 sm:px-4">
 			<div className="flex items-center gap-2 text-muted-foreground text-xs">
 				<span className="truncate">
 					Replying to{" "}
@@ -137,24 +165,30 @@ export function SmartReplyComposer({
 			</div>
 
 			{options && (
-				<div className="max-h-[45vh] space-y-2 overflow-y-auto">
-					<p className="font-medium text-xs uppercase tracking-wide text-muted-foreground">
-						Choose a reply
-					</p>
+				<div className="max-h-[40vh] space-y-2 overflow-y-auto">
+					<div className="flex items-center justify-between">
+						<p className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+							Choose a reply — you can edit it
+						</p>
+						<button
+							type="button"
+							onClick={() => setOptions(null)}
+							className="rounded p-0.5 text-muted-foreground hover:bg-muted"
+							aria-label="Close AI replies"
+						>
+							<XIcon className="size-3.5" />
+						</button>
+					</div>
 					<div className="grid gap-2 sm:grid-cols-2">
-						{options.map((option, i) => (
+						{options.map((option) => (
 							<button
 								key={option.style}
 								type="button"
 								onClick={() => {
-									setSelected(i);
-									setDraft(option.body);
+									setText(option.body);
+									setOptions(null);
 								}}
-								className={cn(
-									"rounded-xl border p-3 text-left text-sm transition-colors hover:border-primary/60",
-									selected === i &&
-										"border-primary bg-primary/5 ring-1 ring-primary",
-								)}
+								className="rounded-xl border p-3 text-left text-sm transition-colors hover:border-primary/60 hover:bg-primary/5"
 							>
 								<span className="mb-1 block font-semibold text-primary text-xs">
 									{option.label}
@@ -165,55 +199,85 @@ export function SmartReplyComposer({
 							</button>
 						))}
 					</div>
-					{selected !== null && (
-						<div className="space-y-2">
-							<Textarea
-								value={draft}
-								onChange={(e) => setDraft(e.target.value)}
-								rows={6}
-								aria-label="Edit the reply before sending"
-							/>
-							<div className="flex justify-end gap-2">
-								<Button variant="ghost" onClick={reset}>
-									Discard
-								</Button>
-								<Button
-									onClick={() => setConfirming(true)}
-									disabled={!draft.trim()}
-								>
-									<SendIcon className="mr-1.5 size-4" />
-									Send
-								</Button>
-							</div>
-						</div>
-					)}
 				</div>
 			)}
 
+			<AttachmentChips
+				files={files}
+				onRemove={(i) => setFiles(files.filter((_, j) => j !== i))}
+			/>
+
 			<form
-				className="flex items-center gap-2"
+				className="flex items-end gap-2"
 				onSubmit={(e) => {
 					e.preventDefault();
-					onGenerate();
+					if (canSend) {
+						setConfirming(true);
+					}
 				}}
 			>
-				<Input
-					value={instruction}
-					onChange={(e) => setInstruction(e.target.value)}
-					placeholder="Tell the AI what to reply, e.g. “I'm available tomorrow”"
-					className="h-11 rounded-full"
-					aria-label="Reply instruction"
-					maxLength={1000}
+				<input
+					ref={fileInput}
+					type="file"
+					multiple
+					className="hidden"
+					onChange={(e) => {
+						addFiles(e.target.files);
+						e.target.value = "";
+					}}
 				/>
 				<Button
-					type="submit"
-					className="h-11 shrink-0 rounded-full"
-					loading={generate.isPending}
-					disabled={!instruction.trim()}
+					type="button"
+					variant="ghost"
+					size="icon"
+					className="size-11 shrink-0 rounded-full"
+					aria-label="Attach files"
+					disabled={reply.isPending}
+					onClick={() => fileInput.current?.click()}
 				>
-					<SparklesIcon className="mr-1.5 size-4" />
-					<span className="hidden sm:inline">Generate replies</span>
-					<span className="sm:hidden">Generate</span>
+					<PaperclipIcon className="size-5" />
+				</Button>
+				<div className="relative flex-1">
+					<Textarea
+						value={text}
+						onChange={(e) => setText(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === "Enter" && !e.shiftKey) {
+								e.preventDefault();
+								if (canSend) {
+									setConfirming(true);
+								}
+							}
+						}}
+						placeholder="Reply…"
+						rows={1}
+						className="max-h-40 min-h-11 resize-none rounded-3xl py-3 pr-11"
+						aria-label="Reply"
+						maxLength={20000}
+					/>
+					<button
+						type="button"
+						onClick={onGenerate}
+						disabled={generate.isPending}
+						className="absolute right-2 bottom-2 rounded-full p-1.5 text-primary hover:bg-primary/10 disabled:opacity-60"
+						aria-label="AI reply drafts"
+						title="AI reply drafts"
+					>
+						{generate.isPending ? (
+							<Loader2Icon className="size-4 animate-spin" />
+						) : (
+							<SparklesIcon className="size-4" />
+						)}
+					</button>
+				</div>
+				<Button
+					type="submit"
+					size="icon"
+					className="size-11 shrink-0 rounded-full"
+					aria-label="Send"
+					disabled={!canSend}
+				>
+					<SendIcon className="size-5" />
 				</Button>
 			</form>
 
@@ -231,9 +295,21 @@ export function SmartReplyComposer({
 									, in the thread “
 									{target.subject || "(no subject)"}”.
 								</p>
-								<p className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted/40 p-3 text-foreground text-sm">
-									{draft}
-								</p>
+								{text.trim() && (
+									<p className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted/40 p-3 text-foreground text-sm">
+										{text.trim()}
+									</p>
+								)}
+								{files.length > 0 && (
+									<ul className="space-y-0.5 text-sm">
+										{files.map((f) => (
+											<li key={`${f.name}-${f.size}`}>
+												📎 {f.name} (
+												{formatBytes(f.size)})
+											</li>
+										))}
+									</ul>
+								)}
 							</div>
 						</AlertDialogDescription>
 					</AlertDialogHeader>
@@ -248,7 +324,11 @@ export function SmartReplyComposer({
 							}}
 							disabled={reply.isPending}
 						>
-							{reply.isPending ? "Sending…" : "Send reply"}
+							{reply.isPending
+								? files.length > 0
+									? "Uploading and sending…"
+									: "Sending…"
+								: "Send reply"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

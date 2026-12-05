@@ -2,19 +2,37 @@ import { z } from "zod";
 
 /** Characters of email text sent to the model. */
 export const MAX_SUMMARY_INPUT_CHARS = 6000;
+/** Longest summary shown in the chat; longer ones are regenerated. */
+export const MAX_SUMMARY_CHARS = 160;
 /** Emails at or below this length are shown as-is instead of summarized. */
-export const SHORT_EMAIL_CHARS = 220;
+export const SHORT_EMAIL_CHARS = MAX_SUMMARY_CHARS;
 
 export const EmailSummarySchema = z.object({
 	summary: z.string().min(1).max(600),
 });
 
+/** A stored summary is reused only if it fits the current (short) length. */
+export function isFreshSummary(summary: string | null | undefined): boolean {
+	return !!summary && summary.length <= MAX_SUMMARY_CHARS;
+}
+
+/** Keeps a summary within MAX_SUMMARY_CHARS, cutting at a word boundary. */
+export function clampSummary(summary: string): string {
+	const clean = summary.replace(/\s+/g, " ").trim();
+	if (clean.length <= MAX_SUMMARY_CHARS) {
+		return clean;
+	}
+	const cut = clean.slice(0, MAX_SUMMARY_CHARS - 1);
+	const lastSpace = cut.lastIndexOf(" ");
+	return `${(lastSpace > 60 ? cut.slice(0, lastSpace) : cut).replace(/[,;:.\s]+$/, "")}…`;
+}
+
 export const SUMMARY_SYSTEM_PROMPT = `<role>
-You summarize emails for a chat-style inbox. Write one to three short sentences that tell the reader what the email is about and what, if anything, they need to do.
+You summarize emails for a chat-style inbox. Write ONE short sentence — at most 20 words — that tells the reader what the email is about and what, if anything, they need to do.
 </role>
 
 <rules>
-- Keep: the main purpose, important dates and times, deadlines, amounts and payment details, meeting details, requests and action items, and any reference numbers (order, ticket, OTP validity…).
+- Keep only the essentials: the main purpose plus the single most important date, deadline, amount or action. Drop everything else.
 - Do NOT invent, guess or change facts. If something is unclear, leave it out.
 - Do NOT include marketing fluff, greetings, signatures, legal footers or unsubscribe text.
 - Write in plain text, in the email's language, from a neutral third-person view ("Your order…", "Priya asks…").

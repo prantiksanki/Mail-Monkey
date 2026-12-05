@@ -14,6 +14,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import type { AttachmentPayload } from "./attachments";
 
 const PAGE_SIZE = 30;
 
@@ -243,7 +244,11 @@ export function useSmartRepliesMutation(mailboxId: string | null) {
 export function useReplyMutation(mailboxId: string | null) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: (input: { messageId: string; body: string }) =>
+		mutationFn: (input: {
+			messageId: string;
+			body: string;
+			attachments?: AttachmentPayload[];
+		}) =>
 			orpcClient.mailboxes.inbox.reply({
 				mailboxId: mailboxId as string,
 				...input,
@@ -348,7 +353,12 @@ export function useBlockedSendersQuery(mailboxId: string | null) {
 export function useStartChatMutation(mailboxId: string | null) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: (input: { to: string; subject: string; body: string }) =>
+		mutationFn: (input: {
+			to: string;
+			subject: string;
+			body: string;
+			attachments?: AttachmentPayload[];
+		}) =>
 			orpcClient.directory.startChat({
 				mailboxId: mailboxId as string,
 				...input,

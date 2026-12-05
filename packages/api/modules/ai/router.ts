@@ -3,6 +3,7 @@ import { composeVoiceEmailAnonymous } from "./procedures/compose-voice-email-ano
 import { createAiConversation } from "./procedures/create-conversation";
 import { deleteAiConversation } from "./procedures/delete-conversation";
 import {
+	draftEmailProcedure,
 	rewriteEmailProcedure,
 	smartRepliesProcedure,
 	summarizeEmailsProcedure,
@@ -13,6 +14,7 @@ import { inboxAssistant } from "./procedures/inbox-assistant";
 import { listAiConversations } from "./procedures/list-conversations";
 import { renameAiConversation } from "./procedures/rename-conversation";
 import { rulesAssistant } from "./procedures/rules-assistant";
+import { speakText } from "./procedures/speak";
 import { transcribeVoice } from "./procedures/transcribe-voice";
 import { transcribeVoiceAnonymous } from "./procedures/transcribe-voice-anonymous";
 import { transcribeVoiceDemo } from "./procedures/transcribe-voice-demo";
@@ -38,4 +40,7 @@ export const aiRouter = {
 	summarizeEmails: summarizeEmailsProcedure,
 	smartReplies: smartRepliesProcedure,
 	rewriteEmail: rewriteEmailProcedure,
+	draftEmail: draftEmailProcedure,
+	// Read replies aloud (Sarvam text-to-speech)
+	speak: speakText,
 };

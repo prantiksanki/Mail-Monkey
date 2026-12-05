@@ -7,8 +7,10 @@ import {
 import { logger } from "@repo/logs";
 import {
 	buildSummaryPrompt,
+	clampSummary,
 	EmailSummarySchema,
 	extractEmailText,
+	isFreshSummary,
 	SHORT_EMAIL_CHARS,
 	SUMMARY_SYSTEM_PROMPT,
 } from "./email-summary.prompt";
@@ -35,7 +37,11 @@ export async function summarizeEmails(
 	const emails = await getEmailsForSummary(mailboxId, ids);
 	const results: SummaryResult[] = [];
 	const pending = emails.filter((e) => {
-		if (!opts.force && e.aiSummaryStatus === "done" && e.aiSummary) {
+		if (
+			!opts.force &&
+			e.aiSummaryStatus === "done" &&
+			isFreshSummary(e.aiSummary)
+		) {
 			results.push({ id: e.id, summary: e.aiSummary, status: "done" });
 			return false;
 		}
@@ -68,7 +74,7 @@ async function summarizeOne(
 	try {
 		let summary: string;
 		if (text.length <= SHORT_EMAIL_CHARS) {
-			summary = text || email.subject || "(empty email)";
+			summary = clampSummary(text || email.subject || "(empty email)");
 		} else {
 			if (!process.env.SARVAM_API_KEY) {
 				throw new Error("AI summaries are not configured");
@@ -83,7 +89,7 @@ async function summarizeOne(
 					text,
 				}),
 			});
-			summary = result.summary.trim();
+			summary = clampSummary(result.summary);
 		}
 		await saveEmailSummary(mailboxId, email.id, {
 			summary,

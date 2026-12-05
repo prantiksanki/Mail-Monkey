@@ -55,7 +55,9 @@ import {
 	RenameDialog,
 } from "./ConversationDialogs";
 import { EmailDetailsSheet } from "./EmailDetailsSheet";
+import { MessageAttachments } from "./MessageAttachments";
 import { OrgAvatar } from "./OrgAvatar";
+import { SenderProfileSheet } from "./SenderProfileSheet";
 import { SmartReplyComposer } from "./SmartReplyComposer";
 
 /**
@@ -76,11 +78,14 @@ export function ConversationView({
 	const [search, setSearch] = useState("");
 	const [openEmailId, setOpenEmailId] = useState<string | null>(null);
 	const [replyTargetId, setReplyTargetId] = useState<string | null>(null);
+	// Bumped on Reply so the composer drafts AI replies for that email.
+	const [draftRequest, setDraftRequest] = useState(0);
 	const [forwarding, setForwarding] = useState<{
 		id: string;
 		subject: string;
 	} | null>(null);
 	const [renaming, setRenaming] = useState(false);
+	const [profileOpen, setProfileOpen] = useState(false);
 	const [blocking, setBlocking] = useState(false);
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const stickToBottom = useRef(true);
@@ -172,6 +177,7 @@ export function ConversationView({
 
 	const startReply = (id: string) => {
 		setReplyTargetId(id);
+		setDraftRequest((n) => n + 1);
 		// The composer sits at the bottom; bring it (and the latest mail) in view.
 		const el = scrollRef.current;
 		if (el) {
@@ -205,25 +211,33 @@ export function ConversationView({
 						<ArrowLeftIcon className="size-5" />
 					</Link>
 				</Button>
-				<OrgAvatar
-					name={org.data?.name ?? ""}
-					kind={org.data?.kind}
-					size="sm"
-				/>
-				<div className="min-w-0 flex-1">
-					<p className="truncate font-semibold">
-						{org.data?.name ?? "Loading…"}
-					</p>
-					<p className="truncate text-muted-foreground text-xs">
-						{org.data
-							? org.data.customName
-								? org.data.originalName
-								: (org.data.domain ??
-									org.data.senders[0]?.email ??
-									`${org.data.emailCount} emails`)
-							: " "}
-					</p>
-				</div>
+				{/* Name and picture open the sender's details. */}
+				<button
+					type="button"
+					onClick={() => setProfileOpen(true)}
+					className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 text-left transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none sm:gap-3"
+					aria-label="Show sender details"
+				>
+					<OrgAvatar
+						name={org.data?.name ?? ""}
+						kind={org.data?.kind}
+						size="sm"
+					/>
+					<div className="min-w-0 flex-1">
+						<p className="truncate font-semibold">
+							{org.data?.name ?? "Loading…"}
+						</p>
+						<p className="truncate text-muted-foreground text-xs">
+							{org.data
+								? org.data.customName
+									? org.data.originalName
+									: (org.data.domain ??
+										org.data.senders[0]?.email ??
+										`${org.data.emailCount} emails`)
+								: " "}
+						</p>
+					</div>
+				</button>
 				<Button
 					variant="ghost"
 					size="icon"
@@ -340,6 +354,7 @@ export function ConversationView({
 										</div>
 									)}
 									<MessageBubble
+										mailboxId={mailboxId}
 										message={m}
 										selected={replyTarget?.id === m.id}
 										onOpen={() => setOpenEmailId(m.id)}
@@ -365,6 +380,7 @@ export function ConversationView({
 			<SmartReplyComposer
 				mailboxId={mailboxId}
 				target={replyTarget}
+				draftRequest={draftRequest}
 				onClearTarget={
 					replyTargetId ? () => setReplyTargetId(null) : undefined
 				}
@@ -376,6 +392,12 @@ export function ConversationView({
 				onClose={() => setOpenEmailId(null)}
 				onReply={startReply}
 				onForward={setForwarding}
+			/>
+			<SenderProfileSheet
+				mailboxId={mailboxId}
+				organizationId={organizationId}
+				open={profileOpen}
+				onClose={() => setProfileOpen(false)}
 			/>
 			<ForwardDialog
 				mailboxId={mailboxId}
@@ -415,12 +437,14 @@ export function ConversationView({
 }
 
 function MessageBubble({
+	mailboxId,
 	message: m,
 	selected,
 	onOpen,
 	onReply,
 	onForward,
 }: {
+	mailboxId: string | null;
 	message: ConversationMessage;
 	selected: boolean;
 	onOpen: () => void;
@@ -503,6 +527,13 @@ function MessageBubble({
 						Summarizing…
 					</p>
 				)}
+				<MessageAttachments
+					mailboxId={mailboxId}
+					messageId={m.id}
+					attachments={m.attachments}
+					// Attachment metadata (and downloads) come from Gmail.
+					canDownload
+				/>
 				<div className="mt-1 flex items-center justify-end gap-1.5">
 					<span className="text-[11px] text-muted-foreground">
 						{formatTime(m.date)}

@@ -16,6 +16,7 @@ export * from "./organizations";
 export * from "./payment-cards";
 export * from "./profile-events";
 export * from "./purchases";
+export * from "./push";
 export * from "./reminders";
 export * from "./rule-backfill-runs";
 export * from "./rule-execution-log";

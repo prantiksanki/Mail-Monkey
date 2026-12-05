@@ -184,7 +184,11 @@ export async function updateUser(
 		where: {
 			id: user.id,
 		},
-		data: user,
+		data: {
+			...user,
+			// Json column: zod infers `unknown`; Prisma wants an input JSON value.
+			avatarConfig: user.avatarConfig as object | undefined,
+		},
 	});
 }
 

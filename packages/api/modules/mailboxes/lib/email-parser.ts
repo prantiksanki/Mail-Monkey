@@ -12,7 +12,7 @@ interface GmailBody {
 	attachmentId?: string;
 }
 
-interface GmailMessagePart {
+export interface GmailMessagePart {
 	mimeType: string;
 	filename?: string;
 	body?: GmailBody;
@@ -41,6 +41,15 @@ export interface ParsedAttachment {
 	size: number;
 }
 
+/** An image the HTML body references as `cid:<contentId>`. */
+export interface InlineImage {
+	contentId: string;
+	mimeType: string;
+	attachmentId?: string;
+	/** base64url data when Gmail embedded it in the message. */
+	data?: string;
+}
+
 export interface ParsedEmail {
 	id: string;
 	threadId: string;
@@ -56,6 +65,8 @@ export interface ParsedEmail {
 	labelIds: string[];
 	headers: Record<string, string>;
 	attachments: ParsedAttachment[];
+	/** Images referenced from the HTML body by Content-ID. */
+	inlineImages?: InlineImage[];
 }
 
 function getHeader(headers: GmailHeader[], name: string): string {
@@ -85,11 +96,39 @@ function extractEmail(headerValue: string): string {
 	return (match ? match[1] : headerValue).toLowerCase().trim();
 }
 
-function decodeBase64Url(data: string): string {
-	return Buffer.from(
+function decodeBase64Url(data: string, charset = "utf-8"): string {
+	const bytes = Buffer.from(
 		data.replace(/-/g, "+").replace(/_/g, "/"),
 		"base64",
-	).toString("utf-8");
+	);
+	try {
+		return new TextDecoder(charset.toLowerCase()).decode(bytes);
+	} catch {
+		// Unknown charset label — UTF-8 is the best guess.
+		return bytes.toString("utf-8");
+	}
+}
+
+function partHeader(part: GmailMessagePart, name: string): string {
+	return (
+		part.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? ""
+	);
+}
+
+/** `charset` parameter of a part's Content-Type (e.g. windows-1252). */
+function partCharset(part: GmailMessagePart): string {
+	const match = partHeader(part, "content-type").match(
+		/charset\s*=\s*"?([^";\s]+)"?/i,
+	);
+	return match?.[1] ?? "utf-8";
+}
+
+/** A file attached to the email rather than (part of) its body. */
+function isAttachmentPart(part: GmailMessagePart): boolean {
+	return (
+		!!part.filename ||
+		/^\s*attachment/i.test(partHeader(part, "content-disposition"))
+	);
 }
 
 // A part is an attachment when it carries a filename and either has its own
@@ -100,7 +139,11 @@ function decodeBase64Url(data: string): string {
 function findAttachments(parts: GmailMessagePart[]): ParsedAttachment[] {
 	const attachments: ParsedAttachment[] = [];
 	for (const part of parts) {
-		if (part.filename && part.body?.attachmentId) {
+		if (
+			part.filename &&
+			part.body?.attachmentId &&
+			!isInlineImagePart(part)
+		) {
 			attachments.push({
 				attachmentId: part.body.attachmentId,
 				filename: part.filename,
@@ -115,19 +158,56 @@ function findAttachments(parts: GmailMessagePart[]): ParsedAttachment[] {
 	return attachments;
 }
 
-function findBodyPart(parts: GmailMessagePart[], mimeType: string): string {
+/**
+ * Every body part of `mimeType`, in document order. Mail clients often split
+ * one body into several parts (e.g. around inline images, or a forwarded
+ * message), so taking only the first part truncates the email.
+ */
+function findBodyParts(parts: GmailMessagePart[], mimeType: string): string[] {
+	const found: string[] = [];
 	for (const part of parts) {
-		if (part.mimeType === mimeType && part.body?.data) {
-			return decodeBase64Url(part.body.data);
+		if (
+			part.mimeType === mimeType &&
+			part.body?.data &&
+			!isAttachmentPart(part)
+		) {
+			found.push(decodeBase64Url(part.body.data, partCharset(part)));
 		}
 		if (part.parts) {
-			const nested = findBodyPart(part.parts, mimeType);
-			if (nested) {
-				return nested;
-			}
+			found.push(...findBodyParts(part.parts, mimeType));
 		}
 	}
-	return "";
+	return found;
+}
+
+function findInlineImages(parts: GmailMessagePart[]): InlineImage[] {
+	const images: InlineImage[] = [];
+	for (const part of parts) {
+		const contentId = partHeader(part, "content-id")
+			.trim()
+			.replace(/^<|>$/g, "");
+		if (contentId && part.mimeType.startsWith("image/")) {
+			images.push({
+				contentId,
+				mimeType: part.mimeType,
+				attachmentId: part.body?.attachmentId,
+				data: part.body?.data,
+			});
+		}
+		if (part.parts) {
+			images.push(...findInlineImages(part.parts));
+		}
+	}
+	return images;
+}
+
+/** Inline (Content-ID) images are shown in the body, not listed as files. */
+function isInlineImagePart(part: GmailMessagePart): boolean {
+	return (
+		!!partHeader(part, "content-id") &&
+		part.mimeType.startsWith("image/") &&
+		!/^\s*attachment/i.test(partHeader(part, "content-disposition"))
+	);
 }
 
 export function parseGmailMessage(message: GmailMessage): ParsedEmail {
@@ -138,12 +218,19 @@ export function parseGmailMessage(message: GmailMessage): ParsedEmail {
 	let bodyText = "";
 	let bodyHtml = "";
 	let attachments: ParsedAttachment[] = [];
+	let inlineImages: InlineImage[] = [];
 	if (message.payload.parts) {
-		bodyText = findBodyPart(message.payload.parts, "text/plain");
-		bodyHtml = findBodyPart(message.payload.parts, "text/html");
+		bodyText = findBodyParts(message.payload.parts, "text/plain").join(
+			"\n\n",
+		);
+		bodyHtml = findBodyParts(message.payload.parts, "text/html").join("\n");
 		attachments = findAttachments(message.payload.parts);
+		inlineImages = findInlineImages(message.payload.parts);
 	} else if (message.payload.body?.data) {
-		const decoded = decodeBase64Url(message.payload.body.data);
+		const decoded = decodeBase64Url(
+			message.payload.body.data,
+			partCharset(message.payload as GmailMessagePart),
+		);
 		if (message.payload.mimeType === "text/html") {
 			bodyHtml = decoded;
 		} else {
@@ -171,5 +258,6 @@ export function parseGmailMessage(message: GmailMessage): ParsedEmail {
 		labelIds: message.labelIds,
 		headers: headersMap,
 		attachments,
+		inlineImages,
 	};
 }

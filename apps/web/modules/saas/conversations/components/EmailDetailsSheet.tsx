@@ -91,6 +91,16 @@ export function EmailDetailsSheet({
 											</dd>
 										</>
 									)}
+									{data.bcc && (
+										<>
+											<dt className="text-muted-foreground">
+												Bcc
+											</dt>
+											<dd className="min-w-0 break-words">
+												{data.bcc}
+											</dd>
+										</>
+									)}
 									<dt className="text-muted-foreground">
 										Date
 									</dt>

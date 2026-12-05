@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -58,6 +60,8 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
   final _recorder = AudioRecorder();
   final _speech = SpeechToText();
   final _tts = FlutterTts();
+  // Plays Sarvam's natural-voice audio; the device voice (_tts) is the fallback.
+  final _player = AudioPlayer();
   // null = not checked yet; false = no on-device recognizer (use recording).
   bool? _speechAvailable;
   bool _usingSpeech = false;
@@ -81,6 +85,9 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
     _tts.setCompletionHandler(() {
       if (mounted && _phase == _Phase.speaking) setState(() => _phase = _Phase.idle);
     });
+    _player.onPlayerComplete.listen((_) {
+      if (mounted && _phase == _Phase.speaking) setState(() => _phase = _Phase.idle);
+    });
   }
 
   @override
@@ -89,6 +96,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
     _limit?.cancel();
     _pulse.dispose();
     unawaited(_tts.stop());
+    unawaited(_player.dispose());
     unawaited(_recorder.dispose());
     _chat
       ?..stop()
@@ -119,7 +127,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
       }
       return;
     }
-    await _tts.stop();
+    await _stopSpeaking();
     // Prefer the on-device recognizer: it shows the words live while the
     // user speaks. Fall back to recording + server transcription.
     _speechAvailable ??= await _speech.initialize(
@@ -139,7 +147,10 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
           _speechFinished = true;
           if (mounted) {
             setState(() => _phase = _Phase.idle);
-            showMessage(context, "Live captions aren't available on this device — tap the mic again to record instead.");
+            showMessage(
+              context,
+              "Live captions aren't available on this device — tap the mic again to record instead.",
+            );
           }
           return;
         }
@@ -171,7 +182,10 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
     }
     final dir = await getTemporaryDirectory();
     _path = '${dir.path}/voice_cmd_${DateTime.now().millisecondsSinceEpoch}.wav';
-    await _recorder.start(const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1), path: _path!);
+    await _recorder.start(
+      const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1),
+      path: _path!,
+    );
     setState(() => _phase = _Phase.listening);
     _limit = Timer(_maxRecording, () => unawaited(_stopAndSend()));
   }
@@ -263,7 +277,10 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
       if (_phase != _Phase.thinking) setState(() => _phase = _Phase.thinking);
       return;
     }
-    final last = chat.messages.lastWhere((m) => !m.isUser, orElse: () => ChatMessage(id: '', role: 'assistant'));
+    final last = chat.messages.lastWhere(
+      (m) => !m.isUser,
+      orElse: () => ChatMessage(id: '', role: 'assistant'),
+    );
     final text = _plain(last.text);
     final awaiting = last.tools.any((t) => t.awaitingApproval);
     setState(() => _phase = _Phase.idle);
@@ -274,8 +291,26 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
     if (!_muted && text.isNotEmpty && !awaiting && !_spoken.contains(last.id)) {
       _spoken.add(last.id);
       setState(() => _phase = _Phase.speaking);
-      unawaited(_tts.speak(text.length > 600 ? text.substring(0, 600) : text));
+      unawaited(_speakReply(text.length > 600 ? text.substring(0, 600) : text));
     }
+  }
+
+  /// Reads the reply aloud in a natural Indian voice (Sarvam); falls back to
+  /// the phone's own text-to-speech if that isn't available.
+  Future<void> _speakReply(String text) async {
+    try {
+      final audio = await ref.read(aiServiceProvider).speak(text);
+      if (!mounted || _phase != _Phase.speaking) return;
+      await _player.play(BytesSource(Uint8List.fromList(audio), mimeType: 'audio/wav'));
+    } on Exception {
+      if (!mounted || _phase != _Phase.speaking) return;
+      await _tts.speak(text);
+    }
+  }
+
+  Future<void> _stopSpeaking() async {
+    await _player.stop();
+    await _tts.stop();
   }
 
   Future<void> _stop() async {
@@ -289,7 +324,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
       _deleteRecording();
     }
     _chat?.stop();
-    await _tts.stop();
+    await _stopSpeaking();
     if (mounted) setState(() => _phase = _Phase.idle);
   }
 
@@ -322,7 +357,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
                     icon: Icon(_muted ? Icons.volume_off_outlined : Icons.volume_up_outlined),
                     onPressed: () {
                       setState(() => _muted = !_muted);
-                      if (_muted) unawaited(_tts.stop());
+                      if (_muted) unawaited(_stopSpeaking());
                     },
                   ),
                   const Spacer(),
@@ -339,12 +374,13 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    _MicButton(phase: _phase, pulse: _pulse, onPressed: _phase == _Phase.transcribing ? null : _toggleMic),
-                    const SizedBox(height: 24),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(_phaseLabels[_phase]!, style: theme.textTheme.titleMedium),
+                    _MicButton(
+                      phase: _phase,
+                      pulse: _pulse,
+                      onPressed: _phase == _Phase.transcribing ? null : _toggleMic,
                     ),
+                    const SizedBox(height: 24),
+                    Semantics(liveRegion: true, child: Text(_phaseLabels[_phase]!, style: theme.textTheme.titleMedium)),
                     if (_heard.isNotEmpty) ...[
                       const SizedBox(height: 16),
                       // Live while listening: the words appear as they are understood.
@@ -353,15 +389,16 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
                         child: Text(
                           _phase == _Phase.listening ? _heard : '“$_heard”',
                           textAlign: TextAlign.center,
-                          style: _phase == _Phase.listening
-                              ? theme.textTheme.titleLarge
-                              : theme.textTheme.bodyLarge,
+                          style: _phase == _Phase.listening ? theme.textTheme.titleLarge : theme.textTheme.bodyLarge,
                         ),
                       ),
                     ] else if (_phase == _Phase.listening && _usingSpeech) ...[
                       const SizedBox(height: 16),
-                      Text('Say something like "Send a mail to Sanyam Goyal…"',
-                          textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+                      Text(
+                        'Say something like "Send a mail to Sanyam Goyal…"',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium,
+                      ),
                     ],
                     if (reply.isNotEmpty) ...[
                       const SizedBox(height: 16),
@@ -407,8 +444,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
                   ],
                 ),
               ),
-              if (busy)
-                OutlinedButton.icon(onPressed: _stop, icon: const Icon(Icons.stop), label: const Text('Stop')),
+              if (busy) OutlinedButton.icon(onPressed: _stop, icon: const Icon(Icons.stop), label: const Text('Stop')),
               const SizedBox(height: 12),
             ],
           ),
@@ -504,9 +540,13 @@ class _ApprovalCard extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                Expanded(child: OutlinedButton(onPressed: () => onAnswer(false), child: const Text('Cancel'))),
+                Expanded(
+                  child: OutlinedButton(onPressed: () => onAnswer(false), child: const Text('Cancel')),
+                ),
                 const SizedBox(width: 8),
-                Expanded(child: FilledButton(onPressed: () => onAnswer(true), child: const Text('Approve'))),
+                Expanded(
+                  child: FilledButton(onPressed: () => onAnswer(true), child: const Text('Approve')),
+                ),
               ],
             ),
           ],

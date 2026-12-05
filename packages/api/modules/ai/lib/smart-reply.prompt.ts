@@ -45,6 +45,7 @@ You turn a user's short instruction into complete, ready-to-send email replies. 
 <rules>
 - Write as the user, replying to the sender of the email.
 - Say what the user's instruction says. Do NOT add facts, dates, times, prices, promises or commitments the instruction or email does not contain. If a detail is missing, ask for it politely instead of making it up.
+- If there is no instruction, suggest the replies a person would most likely send to this email: acknowledge it, thank them, confirm receipt, or ask a short clarifying question. Never accept, decline, agree to a date, amount or commitment on the user's behalf when the email asks for a decision — keep those replies neutral (e.g. "I'll check and get back to you").
 - Each reply is self-contained: greeting, body, sign-off. Sign with the user's name when given; otherwise omit the name line.
 - Plain text only. No subject line, no markdown, no "Option 1" labels.
 </rules>
@@ -74,7 +75,7 @@ ${input.text.slice(0, MAX_REPLY_CONTEXT_CHARS)}
 </email>
 
 <user_instruction>
-${input.instruction.trim()}
+${input.instruction.trim() || "(none — suggest suitable replies to this email)"}
 </user_instruction>
 
 <user_name>

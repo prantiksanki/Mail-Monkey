@@ -7,6 +7,11 @@ import { protectedProcedure } from "../../../orpc/procedures";
 import type { ParsedEmail } from "../../mailboxes/lib/email-parser";
 import { sendEmailForMailbox } from "../../mailboxes/lib/email-sender";
 import { getAttachment } from "../../mailboxes/lib/gmail-client";
+import {
+	attachmentsInput,
+	decodeAttachments,
+} from "../../mailboxes/lib/gmail-compose";
+import { embedInlineImages } from "../../mailboxes/lib/inline-images";
 import { getMailProvider } from "../../mailboxes/lib/mail-provider";
 import { verifyMailboxOwnership } from "../../mailboxes/lib/ownership";
 import { indexMailboxDirectory } from "../lib/directory-service";
@@ -32,6 +37,7 @@ export const startChat = protectedProcedure
 			to: emailAddress,
 			subject: z.string().trim().min(1, "Subject is required").max(300),
 			body: z.string().trim().min(1, "Message is required").max(50_000),
+			attachments: attachmentsInput,
 		}),
 	)
 	.handler(async ({ input, context }) => {
@@ -39,12 +45,14 @@ export const startChat = protectedProcedure
 			input.mailboxId,
 			context.user.id,
 		);
+		const attachments = decodeAttachments(input.attachments);
 		const { messageId } = await sendEmailForMailbox(mailbox.provider, {
 			accountId: mailbox.accountId,
 			from: mailbox.email,
 			to: input.to,
 			subject: input.subject,
 			body: input.body,
+			attachments,
 		});
 
 		let organizationId: string | null = null;
@@ -120,16 +128,40 @@ export const getMessageDetails = protectedProcedure
 				);
 			}
 		}
+		// The full email from the provider (all body parts) with its inline
+		// images embedded; the stored copy is the fallback.
+		let bodyHtml = live?.bodyHtml || local.bodyHtml;
+		if (
+			live &&
+			mailbox.provider === "GOOGLE" &&
+			live.inlineImages?.length
+		) {
+			try {
+				bodyHtml = await embedInlineImages({
+					accountId: mailbox.accountId,
+					messageId: local.id,
+					html: bodyHtml,
+					images: live.inlineImages,
+				});
+			} catch (error) {
+				logger.warn("[message-details] Inline images skipped", {
+					error:
+						error instanceof Error ? error.message : String(error),
+				});
+			}
+		}
 		return {
 			id: local.id,
 			threadId: local.threadId,
 			from: local.from,
 			fromEmail: local.fromEmail,
 			to: local.to,
-			cc: live?.headers.cc ?? live?.headers.Cc ?? null,
+			cc: live?.headers.cc ?? null,
+			// Only present on mail the user sent.
+			bcc: live?.headers.bcc ?? null,
 			subject: local.subject,
 			date: local.internalDate.toISOString(),
-			bodyHtml: live?.bodyHtml || local.bodyHtml,
+			bodyHtml,
 			bodyText: live?.bodyText || local.bodyText,
 			isOutgoing: local.isOutgoing ?? false,
 			attachments: (live?.attachments ?? []).map((a) => ({

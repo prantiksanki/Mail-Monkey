@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -54,8 +56,7 @@ class EmailBodyViewViewState extends State<EmailBodyView> {
         buildEmailDocument(
           bodyHtml: widget.bodyHtml,
           bodyText: widget.bodyText,
-          dark: Theme.of(context).brightness == Brightness.dark &&
-              widget.bodyHtml.trim().isEmpty,
+          dark: Theme.of(context).brightness == Brightness.dark && widget.bodyHtml.trim().isEmpty,
         ),
       ),
     );
@@ -64,7 +65,13 @@ class EmailBodyViewViewState extends State<EmailBodyView> {
   @override
   Widget build(BuildContext context) => Stack(
     children: [
-      WebViewWidget(controller: _controller),
+      WebViewWidget(
+        controller: _controller,
+        // Touches inside the email belong to the email: without this, a
+        // surrounding bottom sheet or scroll view takes vertical drags and
+        // the email can't scroll — only its first screen is ever visible.
+        gestureRecognizers: {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)},
+      ),
       if (!_loaded) const LinearProgressIndicator(),
     ],
   );

@@ -2,6 +2,11 @@ import { db, getBlockedSenderEmails, upsertEmail } from "@repo/database";
 import { logger } from "@repo/logs";
 import { canUseRuleEngine } from "@repo/payments/lib/plan-limits";
 import { resolveUserPlan } from "../../payments/lib/resolve-plan";
+import {
+	type NewMailForPush,
+	pushNewEmails,
+	pushRuleAlert,
+} from "../../push/lib/new-mail-push";
 import type { ParsedEmail } from "./email-parser";
 import { getCurrentHistoryId, listHistory } from "./gmail-client";
 import { getMailProvider } from "./mail-provider";
@@ -161,6 +166,7 @@ async function runHistorySync(
 	const provider = getMailProvider("GOOGLE");
 	const blocked = new Set(await getBlockedSenderEmails(mailbox.id));
 	const ruleCandidates: string[] = [];
+	const incoming: NewMailForPush[] = [];
 	let stored = 0;
 	let blockedCount = 0;
 	const ids = [...newIds];
@@ -213,6 +219,15 @@ async function runHistorySync(
 					}
 				} else if (!isSent && !labelIds.includes("DRAFT")) {
 					ruleCandidates.push(id);
+					incoming.push({
+						id: email.id,
+						from: email.from,
+						fromEmail: email.fromEmail,
+						subject: email.subject,
+						snippet: email.snippet,
+						labelIds,
+						date: email.date,
+					});
 				}
 				await upsertEmail({
 					id: email.id,
@@ -228,6 +243,8 @@ async function runHistorySync(
 					labelIds,
 					isUnread: labelIds.includes("UNREAD"),
 					internalDate: email.date,
+					attachmentCount: email.attachments.length,
+					attachments: email.attachments,
 				});
 				stored++;
 			}),
@@ -250,6 +267,46 @@ async function runHistorySync(
 				messageIds: ruleCandidates,
 			});
 			rulesRun = true;
+			// Optional "rules ran" alert (off unless the user turned it on).
+			try {
+				const matched = await db.ruleExecutionLog.count({
+					where: {
+						mailboxId: mailbox.id,
+						messageId: { in: ruleCandidates },
+						status: "matched",
+					},
+				});
+				await pushRuleAlert(mailbox, matched, `${startId}-${latest}`);
+			} catch {
+				// Alerts are best-effort.
+			}
+		}
+	}
+
+	// Push after rules ran, with the labels as they are now — mail a rule
+	// archived or marked read doesn't notify.
+	if (incoming.length > 0) {
+		try {
+			const current = await db.email.findMany({
+				where: {
+					mailboxId: mailbox.id,
+					id: { in: incoming.map((e) => e.id) },
+				},
+				select: { id: true, labelIds: true },
+			});
+			const labelsNow = new Map(current.map((e) => [e.id, e.labelIds]));
+			await pushNewEmails(
+				mailbox,
+				incoming.map((e) => ({
+					...e,
+					labelIds: labelsNow.get(e.id) ?? e.labelIds,
+				})),
+			);
+		} catch (error) {
+			logger.warn("[gmail-history] Push notifications failed", {
+				mailboxId: mailbox.id,
+				error: error instanceof Error ? error.message : String(error),
+			});
 		}
 	}
 

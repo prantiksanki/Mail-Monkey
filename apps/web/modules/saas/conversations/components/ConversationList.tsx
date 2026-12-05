@@ -33,7 +33,9 @@ export function ConversationList() {
 	const mailboxId = useActiveMailboxId();
 	const [query, setQuery] = useState("");
 	const [search, setSearch] = useState("");
-	const [filter, setFilter] = useState("all");
+	// Opens on Inbox; "All" also shows archived and sent conversations.
+	const [filter, setFilter] = useState("inbox");
+	const isMainView = filter === "all" || filter === "inbox";
 
 	useEffect(() => {
 		const t = setTimeout(() => setSearch(query.trim()), 300);
@@ -120,14 +122,14 @@ export function ConversationList() {
 						<p className="font-medium">
 							{search
 								? "No matches"
-								: filter !== "all"
+								: !isMainView
 									? "Nothing in this category"
 									: "No conversations yet"}
 						</p>
 						<p className="text-muted-foreground text-sm">
 							{search
 								? "Try another name or address."
-								: filter !== "all"
+								: !isMainView
 									? "Conversations show up here as matching mail arrives."
 									: "Your email will appear here, grouped by who it's from."}
 						</p>

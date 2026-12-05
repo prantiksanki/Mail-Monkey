@@ -14,7 +14,17 @@ export type EmailUpsertData = {
 	labelIds: string[];
 	isUnread: boolean;
 	internalDate: Date;
+	/** Attachment metadata when the caller parsed it (no file content). */
+	attachmentCount?: number;
+	attachments?: EmailAttachmentMeta[];
 };
+
+export interface EmailAttachmentMeta {
+	attachmentId: string;
+	filename: string;
+	mimeType: string;
+	size: number;
+}
 
 const FOLDER_LABEL: Record<string, string | undefined> = {
 	inbox: "INBOX",
@@ -89,12 +99,36 @@ export function buildEmailSearchClauses(search?: string) {
 export async function upsertEmail(data: EmailUpsertData) {
 	return db.email.upsert({
 		where: { id: data.id },
-		create: data,
+		create: {
+			...data,
+			attachments: data.attachments as object[] | undefined,
+		},
 		update: {
 			labelIds: data.labelIds,
 			isUnread: data.isUnread,
 			snippet: data.snippet,
 			// Keep body/subject from first sync — avoids re-writing large text blobs
+			...(data.attachmentCount === undefined
+				? {}
+				: {
+						attachmentCount: data.attachmentCount,
+						attachments: (data.attachments ?? []) as object[],
+					}),
+		},
+	});
+}
+
+/** Stores attachment metadata read lazily from the provider. */
+export async function saveEmailAttachmentMeta(
+	mailboxId: string,
+	id: string,
+	attachments: EmailAttachmentMeta[],
+) {
+	await db.email.updateMany({
+		where: { id, mailboxId },
+		data: {
+			attachmentCount: attachments.length,
+			attachments: attachments as object[],
 		},
 	});
 }
@@ -381,6 +415,14 @@ export async function deleteEmail(mailboxId: string, id: string) {
 	return db.email.deleteMany({
 		where: { id, mailboxId },
 	});
+}
+
+/** Refreshes an email's stored body (e.g. after a full re-parse). */
+export async function updateEmailBody(
+	id: string,
+	body: { bodyHtml: string; bodyText: string },
+) {
+	return db.email.update({ where: { id }, data: body });
 }
 
 export async function updateEmailLabels(id: string, labelIds: string[]) {

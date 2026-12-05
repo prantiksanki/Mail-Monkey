@@ -9,6 +9,7 @@ import '../../shared/widgets/mailbox_switcher.dart';
 import '../../shared/widgets/state_views.dart';
 import '../auth/auth_controller.dart';
 import '../mail/mail_providers.dart';
+import '../settings/push_settings_tile.dart';
 
 /// Profile tab: the account plus every section that used to live in the side
 /// drawer (mail folders, labels, workspace tools, settings), so nothing
@@ -29,10 +30,7 @@ class ProfileScreen extends ConsumerWidget {
       title: Text(title),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
-        children: [
-          if (count > 0) Text(count > 999 ? '999+' : '$count'),
-          const Icon(Icons.chevron_right),
-        ],
+        children: [if (count > 0) Text(count > 999 ? '999+' : '$count'), const Icon(Icons.chevron_right)],
       ),
       onTap: () => context.push(route),
     );
@@ -56,6 +54,9 @@ class ProfileScreen extends ConsumerWidget {
             ),
           const _Header('Mailbox'),
           const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: MailboxSwitcher()),
+          const _Header('Notifications'),
+          const PushSettingsTile(),
+          entry(Icons.tune, 'Notification preferences', Routes.settingsNotifications),
           const _Header('Mail'),
           entry(Icons.inbox_outlined, 'Inbox (classic view)', Routes.inboxPath(), count: counts?.inboxUnreadCount ?? 0),
           entry(Icons.all_inbox_outlined, 'All emails', Routes.inboxPath(folder: 'all')),
@@ -91,6 +92,8 @@ class ProfileScreen extends ConsumerWidget {
           entry(Icons.notifications_outlined, 'Notifications', Routes.notifications),
           const _Header('Settings'),
           entry(Icons.person_outline, 'General', Routes.settingsGeneral),
+          entry(Icons.face_retouching_natural, 'Customize avatar', Routes.settingsAvatar),
+          entry(Icons.notifications_active_outlined, 'Notifications', Routes.settingsNotifications),
           entry(Icons.alternate_email, 'Mailboxes', Routes.settingsMailboxes),
           entry(Icons.extension_outlined, 'Integrations', Routes.settingsIntegrations),
           entry(Icons.credit_card, 'Billing', Routes.settingsBilling),
@@ -134,10 +137,9 @@ class _Header extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
     child: Text(
       text.toUpperCase(),
-      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-        letterSpacing: 1.1,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
+      style: Theme.of(
+        context,
+      ).textTheme.labelSmall?.copyWith(letterSpacing: 1.1, color: Theme.of(context).colorScheme.onSurfaceVariant),
     ),
   );
 }

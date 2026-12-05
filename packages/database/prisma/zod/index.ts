@@ -12,7 +12,7 @@ export type TransactionIsolationLevel = z.infer<typeof TransactionIsolationLevel
 
 // File: UserScalarFieldEnum.schema.ts
 
-export const UserScalarFieldEnumSchema = z.enum(['id', 'name', 'email', 'emailVerified', 'image', 'createdAt', 'updatedAt', 'username', 'role', 'banned', 'banReason', 'banExpires', 'onboardingComplete', 'paymentsCustomerId', 'locale', 'displayUsername', 'twoFactorEnabled', 'accountType', 'firstSummaryViewedAt', 'failedLoginAttempts', 'lockedUntil', 'mustChangePassword'])
+export const UserScalarFieldEnumSchema = z.enum(['id', 'name', 'email', 'emailVerified', 'image', 'createdAt', 'updatedAt', 'username', 'role', 'banned', 'banReason', 'banExpires', 'onboardingComplete', 'paymentsCustomerId', 'locale', 'displayUsername', 'twoFactorEnabled', 'accountType', 'firstSummaryViewedAt', 'failedLoginAttempts', 'lockedUntil', 'mustChangePassword', 'avatarConfig'])
 
 export type UserScalarFieldEnum = z.infer<typeof UserScalarFieldEnumSchema>;
 
@@ -162,7 +162,7 @@ export type NotificationScalarFieldEnum = z.infer<typeof NotificationScalarField
 
 // File: EmailScalarFieldEnum.schema.ts
 
-export const EmailScalarFieldEnumSchema = z.enum(['id', 'mailboxId', 'threadId', 'from', 'fromEmail', 'to', 'subject', 'snippet', 'bodyText', 'bodyHtml', 'labelIds', 'isUnread', 'internalDate', 'category', 'categorizedAt', 'paymentScanCategory', 'syncedAt', 'senderIdentityId', 'organizationId', 'isOutgoing', 'directoryIndexedAt', 'aiSummary', 'aiSummaryStatus', 'aiSummaryError', 'aiSummarizedAt'])
+export const EmailScalarFieldEnumSchema = z.enum(['id', 'mailboxId', 'threadId', 'from', 'fromEmail', 'to', 'subject', 'snippet', 'bodyText', 'bodyHtml', 'labelIds', 'isUnread', 'attachmentCount', 'attachments', 'internalDate', 'category', 'categorizedAt', 'paymentScanCategory', 'syncedAt', 'senderIdentityId', 'organizationId', 'isOutgoing', 'directoryIndexedAt', 'aiSummary', 'aiSummaryStatus', 'aiSummaryError', 'aiSummarizedAt'])
 
 export type EmailScalarFieldEnum = z.infer<typeof EmailScalarFieldEnumSchema>;
 
@@ -244,17 +244,35 @@ export const SavedContactScalarFieldEnumSchema = z.enum(['id', 'userId', 'name',
 
 export type SavedContactScalarFieldEnum = z.infer<typeof SavedContactScalarFieldEnumSchema>;
 
+// File: PushDeviceScalarFieldEnum.schema.ts
+
+export const PushDeviceScalarFieldEnumSchema = z.enum(['id', 'userId', 'token', 'platform', 'deviceName', 'enabled', 'createdAt', 'updatedAt'])
+
+export type PushDeviceScalarFieldEnum = z.infer<typeof PushDeviceScalarFieldEnumSchema>;
+
+// File: EmailPushLogScalarFieldEnum.schema.ts
+
+export const EmailPushLogScalarFieldEnumSchema = z.enum(['id', 'mailboxId', 'messageId', 'createdAt'])
+
+export type EmailPushLogScalarFieldEnum = z.infer<typeof EmailPushLogScalarFieldEnumSchema>;
+
+// File: NotificationPreferenceScalarFieldEnum.schema.ts
+
+export const NotificationPreferenceScalarFieldEnumSchema = z.enum(['id', 'userId', 'enabled', 'newEmail', 'importantOnly', 'calendarReminders', 'ruleAlerts', 'sound', 'soundName', 'vibration', 'preview', 'quietHoursEnabled', 'quietStart', 'quietEnd', 'timeZone', 'mutedSenders', 'mutedCategories', 'updatedAt'])
+
+export type NotificationPreferenceScalarFieldEnum = z.infer<typeof NotificationPreferenceScalarFieldEnumSchema>;
+
+// File: CalendarReminderLogScalarFieldEnum.schema.ts
+
+export const CalendarReminderLogScalarFieldEnumSchema = z.enum(['id', 'mailboxId', 'eventId', 'remindAt', 'createdAt'])
+
+export type CalendarReminderLogScalarFieldEnum = z.infer<typeof CalendarReminderLogScalarFieldEnumSchema>;
+
 // File: SortOrder.schema.ts
 
 export const SortOrderSchema = z.enum(['asc', 'desc'])
 
 export type SortOrder = z.infer<typeof SortOrderSchema>;
-
-// File: JsonNullValueInput.schema.ts
-
-export const JsonNullValueInputSchema = z.enum(['JsonNull'])
-
-export type JsonNullValueInput = z.infer<typeof JsonNullValueInputSchema>;
 
 // File: NullableJsonNullValueInput.schema.ts
 
@@ -262,23 +280,29 @@ export const NullableJsonNullValueInputSchema = z.enum(['DbNull', 'JsonNull'])
 
 export type NullableJsonNullValueInput = z.infer<typeof NullableJsonNullValueInputSchema>;
 
+// File: JsonNullValueInput.schema.ts
+
+export const JsonNullValueInputSchema = z.enum(['JsonNull'])
+
+export type JsonNullValueInput = z.infer<typeof JsonNullValueInputSchema>;
+
 // File: QueryMode.schema.ts
 
 export const QueryModeSchema = z.enum(['default', 'insensitive'])
 
 export type QueryMode = z.infer<typeof QueryModeSchema>;
 
-// File: NullsOrder.schema.ts
-
-export const NullsOrderSchema = z.enum(['first', 'last'])
-
-export type NullsOrder = z.infer<typeof NullsOrderSchema>;
-
 // File: JsonNullValueFilter.schema.ts
 
 export const JsonNullValueFilterSchema = z.enum(['DbNull', 'JsonNull', 'AnyNull'])
 
 export type JsonNullValueFilter = z.infer<typeof JsonNullValueFilterSchema>;
+
+// File: NullsOrder.schema.ts
+
+export const NullsOrderSchema = z.enum(['first', 'last'])
+
+export type NullsOrder = z.infer<typeof NullsOrderSchema>;
 
 // File: AccountType.schema.ts
 
@@ -389,6 +413,7 @@ export const UserSchema = z.object({
   failedLoginAttempts: z.number().int(),
   lockedUntil: z.date().nullish(),
   mustChangePassword: z.boolean(),
+  avatarConfig: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
 });
 
 export type UserType = z.infer<typeof UserSchema>;
@@ -865,6 +890,8 @@ export const EmailSchema = z.object({
   bodyHtml: z.string(),
   labelIds: z.array(z.string()),
   isUnread: z.boolean().default(true),
+  attachmentCount: z.number().int().nullish(),
+  attachments: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
   internalDate: z.date(),
   category: CategoryLabelSchema.nullish(),
   categorizedAt: z.date().nullish(),
@@ -1097,4 +1124,71 @@ export const SavedContactSchema = z.object({
 });
 
 export type SavedContactType = z.infer<typeof SavedContactSchema>;
+
+
+// File: PushDevice.schema.ts
+
+export const PushDeviceSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  token: z.string(),
+  platform: z.string(),
+  deviceName: z.string().nullish(),
+  enabled: z.boolean().default(true),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
+
+export type PushDeviceType = z.infer<typeof PushDeviceSchema>;
+
+
+// File: EmailPushLog.schema.ts
+
+export const EmailPushLogSchema = z.object({
+  id: z.string(),
+  mailboxId: z.string(),
+  messageId: z.string(),
+  createdAt: z.date(),
+});
+
+export type EmailPushLogType = z.infer<typeof EmailPushLogSchema>;
+
+
+// File: NotificationPreference.schema.ts
+
+export const NotificationPreferenceSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  enabled: z.boolean().default(true),
+  newEmail: z.boolean().default(true),
+  importantOnly: z.boolean(),
+  calendarReminders: z.boolean().default(true),
+  ruleAlerts: z.boolean(),
+  sound: z.boolean().default(true),
+  soundName: z.string().default("default"),
+  vibration: z.boolean().default(true),
+  preview: z.string().default("full"),
+  quietHoursEnabled: z.boolean(),
+  quietStart: z.string().default("22:00"),
+  quietEnd: z.string().default("07:00"),
+  timeZone: z.string().default("UTC"),
+  mutedSenders: z.array(z.string()),
+  mutedCategories: z.array(z.string()),
+  updatedAt: z.date(),
+});
+
+export type NotificationPreferenceType = z.infer<typeof NotificationPreferenceSchema>;
+
+
+// File: CalendarReminderLog.schema.ts
+
+export const CalendarReminderLogSchema = z.object({
+  id: z.string(),
+  mailboxId: z.string(),
+  eventId: z.string(),
+  remindAt: z.date(),
+  createdAt: z.date(),
+});
+
+export type CalendarReminderLogType = z.infer<typeof CalendarReminderLogSchema>;
 

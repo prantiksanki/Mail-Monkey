@@ -21,7 +21,7 @@ the top-right of the AWS Console first.
 ### 1. Store the app settings in Parameter Store
 
 1. Open **Systems Manager → Parameter Store → Create parameter**.
-2. Name: `/mailmonkey/prod/env`, Tier: **Standard**, Type: **SecureString**.
+2. Name: `/mailmonkey/prod/env`, Tier: **Advanced** (the settings, including the Firebase key, exceed the 4 KB Standard limit; $0.05/month), Type: **SecureString**.
 3. Value: the contents of your local `.env` **without comment lines**
    (Standard tier allows 4 KB). `NEXT_PUBLIC_SITE_URL` is overwritten on the
    server with the HTTPS URL, so its value here doesn't matter.

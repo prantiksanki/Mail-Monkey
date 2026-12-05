@@ -347,6 +347,39 @@ export async function getEmailOrganizationWithSenders(
 	return org;
 }
 
+/**
+ * Real activity numbers for the sender panel: distinct threads, last email
+ * received (incoming only), and last email per sender address.
+ */
+export async function getOrganizationActivity(
+	mailboxId: string,
+	organizationId: string,
+) {
+	const where = { ...visibleEmail(mailboxId), organizationId };
+	const [threads, lastReceived, bySender] = await Promise.all([
+		db.email.groupBy({ by: ["threadId"], where }),
+		db.email.aggregate({
+			where: { ...where, isOutgoing: false },
+			_max: { internalDate: true },
+		}),
+		db.email.groupBy({
+			by: ["senderIdentityId"],
+			where: { ...where, senderIdentityId: { not: null } },
+			_max: { internalDate: true },
+		}),
+	]);
+	return {
+		threadCount: threads.length,
+		lastReceivedAt: lastReceived._max.internalDate,
+		lastEmailBySender: new Map(
+			bySender.map((s) => [
+				s.senderIdentityId as string,
+				s._max.internalDate,
+			]),
+		),
+	};
+}
+
 export async function listEmailSenders(
 	mailboxId: string,
 	opts: {
@@ -473,6 +506,8 @@ export async function listConversationEmails(
 			isOutgoing: true,
 			labelIds: true,
 			internalDate: true,
+			attachmentCount: true,
+			attachments: true,
 			senderIdentity: {
 				select: {
 					displayName: true,

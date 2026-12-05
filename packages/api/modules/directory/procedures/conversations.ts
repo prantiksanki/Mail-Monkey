@@ -1,16 +1,22 @@
 import { ORPCError } from "@orpc/server";
 import {
+	type EmailAttachmentMeta,
 	getBlockedSenderEmails,
 	getEmailOrganizationWithSenders,
+	getOrganizationActivity,
 	listConversationEmails,
 	listEmailConversations,
 	listEmailSenders,
 	listUnreadConversationEmailIds,
 	markEmailsRead,
+	saveEmailAttachmentMeta,
 } from "@repo/database";
 import { logger } from "@repo/logs";
 import { z } from "zod";
 import { protectedProcedure } from "../../../orpc/procedures";
+import { isFreshSummary } from "../../ai/lib/email-summary.prompt";
+import { parseGmailMessage } from "../../mailboxes/lib/email-parser";
+import { getMessageStructure } from "../../mailboxes/lib/gmail-client";
 import { getMailProvider } from "../../mailboxes/lib/mail-provider";
 import { verifyMailboxOwnership } from "../../mailboxes/lib/ownership";
 import {
@@ -60,6 +66,11 @@ export const listConversations = protectedProcedure
 		return {
 			conversations: items.map((c) => ({
 				...c,
+				// Long summaries from before the short format fall back to the
+				// snippet until they're regenerated.
+				latestSummary: isFreshSummary(c.latestSummary)
+					? c.latestSummary
+					: null,
 				latestAt: c.latestAt.toISOString(),
 			})),
 			total,
@@ -89,9 +100,15 @@ export const getOrganization = protectedProcedure
 				message: "Organization not found",
 			});
 		}
-		const blocked = new Set(await getBlockedSenderEmails(mailbox.id));
+		const [blockedList, activity] = await Promise.all([
+			getBlockedSenderEmails(mailbox.id),
+			getOrganizationActivity(mailbox.id, org.id),
+		]);
+		const blocked = new Set(blockedList);
 		return {
 			id: org.id,
+			threadCount: activity.threadCount,
+			lastReceivedAt: activity.lastReceivedAt?.toISOString() ?? null,
 			name: org.customName || org.name,
 			originalName: org.name,
 			customName: org.customName,
@@ -107,6 +124,8 @@ export const getOrganization = protectedProcedure
 				domain: s.domain,
 				emailCount: s._count.emails,
 				isBlocked: blocked.has(s.normalizedEmail),
+				lastEmailAt:
+					activity.lastEmailBySender.get(s.id)?.toISOString() ?? null,
 			})),
 		};
 	});
@@ -189,6 +208,42 @@ export const listConversationMessages = protectedProcedure
 				limit: input.limit,
 			},
 		);
+		// Older mail was stored before attachment metadata was kept: read the
+		// files list (structure only, no content) from Gmail once and save it.
+		const attachmentsById = new Map<string, EmailAttachmentMeta[]>();
+		for (const m of rows) {
+			if (m.attachmentCount !== null) {
+				attachmentsById.set(
+					m.id,
+					(m.attachments as EmailAttachmentMeta[] | null) ?? [],
+				);
+			}
+		}
+		if (mailbox.provider === "GOOGLE") {
+			const missing = rows.filter((m) => m.attachmentCount === null);
+			for (let i = 0; i < missing.length; i += 6) {
+				await Promise.all(
+					missing.slice(i, i + 6).map(async (m) => {
+						try {
+							const parsed = parseGmailMessage(
+								(await getMessageStructure(
+									mailbox.accountId,
+									m.id,
+								)) as Parameters<typeof parseGmailMessage>[0],
+							);
+							await saveEmailAttachmentMeta(
+								mailbox.id,
+								m.id,
+								parsed.attachments,
+							);
+							attachmentsById.set(m.id, parsed.attachments);
+						} catch {
+							// Unknown for now; retried on the next load.
+						}
+					}),
+				);
+			}
+		}
 		return {
 			messages: rows.map((m) => ({
 				id: m.id,
@@ -198,8 +253,11 @@ export const listConversationMessages = protectedProcedure
 				to: m.to,
 				subject: m.subject,
 				snippet: m.snippet,
-				summary: m.aiSummary,
-				summaryStatus: m.aiSummaryStatus,
+				// Older, longer summaries are re-requested in the short format.
+				summary: isFreshSummary(m.aiSummary) ? m.aiSummary : null,
+				summaryStatus: isFreshSummary(m.aiSummary)
+					? m.aiSummaryStatus
+					: null,
 				isUnread: m.isUnread,
 				isOutgoing: m.isOutgoing ?? false,
 				isImportant: m.labelIds.includes("IMPORTANT"),
@@ -208,6 +266,12 @@ export const listConversationMessages = protectedProcedure
 					m.senderIdentity?.customName ||
 					m.senderIdentity?.displayName ||
 					null,
+				attachments: (attachmentsById.get(m.id) ?? []).map((a) => ({
+					attachmentId: a.attachmentId,
+					filename: a.filename,
+					mimeType: a.mimeType,
+					size: a.size,
+				})),
 			})),
 			hasMore: rows.length === input.limit,
 		};

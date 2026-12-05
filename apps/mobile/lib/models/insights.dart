@@ -228,14 +228,34 @@ class CalendarEvent {
     this.start,
     this.end,
     this.location,
+    this.description,
+    this.colorId,
+    this.reminderMinutes,
+    this.recurringEventId,
+    this.htmlLink,
   });
 
   final String id;
   final String summary;
   final bool isAllDay;
   final DateTime? start;
+
+  /// Exclusive for all-day events (the day after the last day).
   final DateTime? end;
   final String? location;
+  final String? description;
+
+  /// Google Calendar colour id "1"–"11" (null = calendar default).
+  final String? colorId;
+
+  /// Popup reminder in minutes before start (null = calendar default).
+  final int? reminderMinutes;
+
+  /// Set on occurrences of a repeating event.
+  final String? recurringEventId;
+  final String? htmlLink;
+
+  bool get isRecurring => recurringEventId != null && recurringEventId!.isNotEmpty;
 
   factory CalendarEvent.fromJson(JsonMap json) => CalendarEvent(
     id: readString(json, 'id'),
@@ -244,6 +264,11 @@ class CalendarEvent {
     start: readDate(json, 'start'),
     end: readDate(json, 'end'),
     location: readStringOrNull(json, 'location'),
+    description: readStringOrNull(json, 'description'),
+    colorId: readStringOrNull(json, 'colorId'),
+    reminderMinutes: json['reminderMinutes'] is num ? (json['reminderMinutes'] as num).toInt() : null,
+    recurringEventId: readStringOrNull(json, 'recurringEventId'),
+    htmlLink: readStringOrNull(json, 'htmlLink'),
   );
 }
 

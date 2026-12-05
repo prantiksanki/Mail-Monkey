@@ -12,16 +12,24 @@ import {
 } from "@repo/ui/components/form";
 import { Input } from "@repo/ui/components/input";
 import { Textarea } from "@repo/ui/components/textarea";
-import { ArrowLeftIcon, SendIcon } from "lucide-react";
+import { ArrowLeftIcon, PaperclipIcon, SendIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import {
+	formatBytes,
+	toAttachmentPayloads,
+	validateFiles,
+} from "../lib/attachments";
+import {
 	useActiveMailboxId,
 	useStartChatMutation,
 } from "../lib/conversations-api";
+import { AiDraftPanel } from "./AiDraftPanel";
+import { AttachmentChips } from "./AttachmentChips";
 
 const newChatSchema = z.object({
 	to: z.string().trim().email("Enter a valid email address"),
@@ -40,14 +48,21 @@ export function NewChatForm() {
 	const mailboxId = useActiveMailboxId();
 	const router = useRouter();
 	const startChat = useStartChatMutation(mailboxId);
+	const params = useSearchParams();
+	const [files, setFiles] = useState<File[]>([]);
+	const fileInput = useRef<HTMLInputElement>(null);
 	const form = useForm<NewChatValues>({
 		resolver: zodResolver(newChatSchema),
-		defaultValues: { to: "", subject: "", body: "" },
+		// "Compose new email" in the sender panel opens this with ?to=.
+		defaultValues: { to: params.get("to") ?? "", subject: "", body: "" },
 	});
 
 	const onSubmit = form.handleSubmit(async (values) => {
 		try {
-			const result = await startChat.mutateAsync(values);
+			const result = await startChat.mutateAsync({
+				...values,
+				attachments: await toAttachmentPayloads(files),
+			});
 			toast.success(`Sent to ${values.to}`);
 			router.replace(
 				result.organizationId
@@ -135,6 +150,69 @@ export function NewChatForm() {
 									<FormMessage />
 								</FormItem>
 							)}
+						/>
+						<div className="flex flex-col gap-2">
+							<input
+								ref={fileInput}
+								type="file"
+								multiple
+								className="hidden"
+								onChange={(e) => {
+									const next = [
+										...files,
+										...Array.from(e.target.files ?? []),
+									];
+									e.target.value = "";
+									const problem = validateFiles(next);
+									if (problem) {
+										toast.error(problem);
+										return;
+									}
+									setFiles(next);
+								}}
+							/>
+							<div className="flex items-center justify-between">
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									onClick={() => fileInput.current?.click()}
+								>
+									<PaperclipIcon className="mr-1.5 size-4" />
+									{files.length
+										? "Add more files"
+										: "Attach files"}
+								</Button>
+								{files.length > 0 && (
+									<span className="text-muted-foreground text-xs">
+										{formatBytes(
+											files.reduce(
+												(n, f) => n + f.size,
+												0,
+											),
+										)}
+									</span>
+								)}
+							</div>
+							<AttachmentChips
+								files={files}
+								onRemove={(i) =>
+									setFiles(files.filter((_, j) => j !== i))
+								}
+							/>
+						</div>
+						<AiDraftPanel
+							getFields={() => form.getValues()}
+							onDraft={(draft) => {
+								if (draft.subject) {
+									form.setValue("subject", draft.subject, {
+										shouldValidate: true,
+									});
+								}
+								form.setValue("body", draft.body, {
+									shouldValidate: true,
+								});
+							}}
 						/>
 						<Button
 							type="submit"

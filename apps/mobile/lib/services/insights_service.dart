@@ -86,23 +86,43 @@ class InsightsService {
     bool allDay = false,
     List<String> attendees = const [],
     String? description,
+    String? location,
+    int? reminderMinutes,
+    String? repeat,
+    String? colorId,
   }) async {
-    String day(DateTime d) =>
-        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     final data = asMap(
       await _api.post(
         '${_mb(mailboxId)}/calendar/event',
         body: {
           'summary': summary,
-          if (allDay) ...{'allDay': true, 'startDate': day(start), 'endDate': day(end)}
-          else ...{'startIso': start.toUtc().toIso8601String(), 'endIso': end.toUtc().toIso8601String()},
+          if (allDay) 'allDay': true,
+          ...calendarTimeFields(start: start, end: end, allDay: allDay),
           if (attendees.isNotEmpty) 'attendees': attendees,
           if (description != null && description.isNotEmpty) 'description': description,
+          if (location != null && location.isNotEmpty) 'location': location,
+          'reminderMinutes': ?reminderMinutes,
+          'repeat': ?repeat,
+          'colorId': ?colorId,
         },
       ),
     );
     return readString(data, 'status', 'error');
   }
+
+  /// Edits an event; only the keys in [patch] change. Use [calendarPatch] to
+  /// build it. Throws an [ApiException] with a readable message on failure.
+  Future<CalendarEvent> updateEvent(String mailboxId, String eventId, Map<String, Object?> patch) async =>
+      CalendarEvent.fromJson(
+        asMap(
+          asMap(
+            await _api.post('${_mb(mailboxId)}/calendar/events/${Uri.encodeComponent(eventId)}', body: patch),
+          )['event'],
+        ),
+      );
+
+  Future<void> deleteEvent(String mailboxId, String eventId) =>
+      _api.post('${_mb(mailboxId)}/calendar/events/${Uri.encodeComponent(eventId)}/delete');
 
   /// Creates a video meeting (Google Meet, Zoom, Zoho or Outlook/Teams).
   Future<({String status, String? meetLink})> createMeeting(
@@ -166,3 +186,13 @@ class InsightsService {
   /// Telemetry: the user saw their first inbox summary / suggestions.
   Future<void> markFirstSummaryViewed() => _api.post('/telemetry/first-summary-viewed', body: <String, dynamic>{});
 }
+
+String _day(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Request fields for an event's time: all-day events send dates (end is
+/// exclusive, as Google Calendar expects), timed events send UTC instants.
+Map<String, Object?> calendarTimeFields({required DateTime start, required DateTime end, required bool allDay}) =>
+    allDay
+    ? {'startDate': _day(start), 'endDate': _day(end)}
+    : {'startIso': start.toUtc().toIso8601String(), 'endIso': end.toUtc().toIso8601String()};
