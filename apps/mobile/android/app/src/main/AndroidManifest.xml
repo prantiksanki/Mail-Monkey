@@ -75,9 +75,5 @@
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService"/>
         </intent>
-        <!-- On-device speech recognition (live voice transcript). -->
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
-        </intent>
     </queries>
 </manifest>

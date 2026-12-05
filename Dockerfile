@@ -76,6 +76,9 @@ RUN --mount=type=secret,id=database_url,env=DATABASE_URL \
     --mount=type=secret,id=better_auth_secret,env=BETTER_AUTH_SECRET \
     NODE_OPTIONS="--max-old-space-size=4096" \
     pnpm dlx turbo@2.11.4 run build --filter=web
+# The voice relay (apps/web/voice-relay) runs as a separate container from
+# this image and needs only `ws` (no dependencies of its own) at runtime.
+RUN mkdir -p /app/voice-relay-deps &&     cp -rL "$(dirname "$(node -p "require.resolve('ws/package.json',{paths:['/app/apps/web']})")")" /app/voice-relay-deps/ws
 
 FROM base AS runner
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
@@ -93,6 +96,8 @@ ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 COPY --from=installer /app/apps/web/.next/standalone ./
 COPY --from=installer /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=installer /app/apps/web/public ./apps/web/public
+COPY --from=installer /app/apps/web/voice-relay ./voice-relay
+COPY --from=installer /app/voice-relay-deps ./voice-relay/node_modules
 USER node
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]

@@ -1,6 +1,7 @@
 import '../core/network/api_client.dart';
 import '../models/json.dart';
 import '../models/rule.dart';
+import '../models/rule_library.dart';
 
 /// Rules endpoints (`/mailboxes/{id}/rules/*`).
 class RulesService {
@@ -34,6 +35,29 @@ class RulesService {
           )['rule'],
         ),
       );
+
+  /// The Customized Rules library with this mailbox's on/off state.
+  Future<RuleLibrary> library(String mailboxId) async => RuleLibrary.fromJson(
+    asMap(await _api.get('${_rules(mailboxId)}/library')),
+  );
+
+  /// Turns a library rule on/off (never deletes it) and/or saves its sender
+  /// list.
+  Future<LibraryRule> setLibraryRule(
+    String mailboxId,
+    String templateId, {
+    required bool enabled,
+    List<String>? senders,
+  }) async => LibraryRule.fromJson(
+    asMap(
+      asMap(
+        await _api.put(
+          '${_rules(mailboxId)}/library/${Uri.encodeComponent(templateId)}',
+          body: {'enabled': enabled, 'senders': ?senders},
+        ),
+      )['rule'],
+    ),
+  );
 
   Future<void> delete(String mailboxId, String id) =>
       _api.delete('${_rules(mailboxId)}/${Uri.encodeComponent(id)}');

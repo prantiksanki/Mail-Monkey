@@ -10,6 +10,7 @@ import { protectedProcedure } from "../../../orpc/procedures";
 import { getMailProvider } from "../lib/mail-provider";
 import { verifyMailboxOwnership, verifyRuleOwnership } from "../lib/ownership";
 import { labelNamesFromActions } from "../lib/rule-labels";
+import { withPreservedSenders } from "../lib/rule-library";
 import { invalidateRuleSuggestionsCache } from "../lib/rule-suggestions";
 import { UpdateRuleSchema } from "../types";
 
@@ -56,7 +57,10 @@ export const updateRule = protectedProcedure
 		const updatedRule = await updateRuleQuery({
 			id: input.id,
 			name: input.data.name,
-			condition: input.data.condition,
+			condition: withPreservedSenders(
+				previousRule.condition,
+				input.data.condition,
+			),
 			actions: input.data.actions,
 			enabled: input.data.enabled,
 		});

@@ -26,6 +26,7 @@ import {
 	LogOutIcon,
 	type LucideIcon,
 	MailsIcon,
+	PaletteIcon,
 	PlugIcon,
 	SendIcon,
 	SettingsIcon,
@@ -106,6 +107,11 @@ const SETTINGS: Entry[] = [
 		href: "/app/settings/avatar",
 		label: "Customize avatar",
 		icon: SmileIcon,
+	},
+	{
+		href: "/app/settings/avatar-studio",
+		label: "Avatar Studio",
+		icon: PaletteIcon,
 	},
 	{
 		href: "/app/settings/notifications",

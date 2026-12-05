@@ -18,6 +18,7 @@ import { speakText } from "./procedures/speak";
 import { transcribeVoice } from "./procedures/transcribe-voice";
 import { transcribeVoiceAnonymous } from "./procedures/transcribe-voice-anonymous";
 import { transcribeVoiceDemo } from "./procedures/transcribe-voice-demo";
+import { voiceStreamTicket, voiceStreamUsage } from "./procedures/voice-stream";
 
 export const aiRouter = {
 	rulesAssistant,
@@ -43,4 +44,7 @@ export const aiRouter = {
 	draftEmail: draftEmailProcedure,
 	// Read replies aloud (Sarvam text-to-speech)
 	speak: speakText,
+	// Live speech-to-text (Sarvam realtime) through the voice relay
+	voiceStreamTicket,
+	voiceStreamUsage,
 };

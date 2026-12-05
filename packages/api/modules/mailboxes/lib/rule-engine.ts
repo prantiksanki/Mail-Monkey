@@ -20,6 +20,7 @@ import { executeActions } from "./action-executor";
 import { listHistory } from "./gmail-client";
 import { getMailProvider } from "./mail-provider";
 import { evaluateRule } from "./rule-evaluator";
+import { orderRulesForExecution } from "./rule-library";
 import { disableWatchForMailbox } from "./watch-manager";
 
 const QUEUE_NAME = "rule-processing";
@@ -282,10 +283,12 @@ export async function processMessages(mailbox: {
 		return;
 	}
 
-	const rules = await db.rule.findMany({
-		where: { mailboxId: mailbox.id, enabled: true },
-		orderBy: { createdAt: "asc" },
-	});
+	const rules = orderRulesForExecution(
+		await db.rule.findMany({
+			where: { mailboxId: mailbox.id, enabled: true },
+			orderBy: { createdAt: "asc" },
+		}),
+	);
 
 	if (rules.length === 0) {
 		return;

@@ -42,6 +42,7 @@ import { listSnoozedEmails } from "./procedures/list-snoozed-emails";
 import { markReadMessage } from "./procedures/mark-read-message";
 import { markUnreadMessage } from "./procedures/mark-unread-message";
 import { replyToMessage } from "./procedures/reply-to-message";
+import { listRuleLibrary, setRuleLibraryRule } from "./procedures/rule-library";
 import { saveDraft } from "./procedures/save-draft";
 import { scheduleEmail } from "./procedures/schedule-email";
 import { sendDraftProcedure } from "./procedures/send-draft";
@@ -77,6 +78,10 @@ export const mailboxesRouter = {
 		compile: compileRules,
 		test: testRule,
 		applyRecent: applyRulesToRecent,
+		library: {
+			list: listRuleLibrary,
+			set: setRuleLibraryRule,
+		},
 		backfill: {
 			start: startRuleBackfill,
 			advance: advanceRuleBackfill,

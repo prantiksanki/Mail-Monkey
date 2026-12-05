@@ -33,6 +33,7 @@ import '../../features/mail/mail_providers.dart';
 import '../../features/mail/message/message_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/profile/profile_screen.dart';
+import '../../features/rules/customized_rules_screen.dart';
 import '../../features/rules/rule_editor_screen.dart';
 import '../../features/rules/rules_screen.dart';
 import '../../features/settings/billing_settings_screen.dart';
@@ -41,6 +42,7 @@ import '../../features/settings/danger_zone_screen.dart';
 import '../../features/settings/force_password_change_screen.dart';
 import '../../features/settings/general_settings_screen.dart';
 import '../../features/settings/notification_preferences_screen.dart';
+import '../../features/settings/avatar_studio/avatar_studio_screen.dart';
 import '../../features/settings/avatar_customizer_screen.dart';
 import '../../features/settings/integrations_settings_screen.dart';
 import '../../features/settings/mailboxes_settings_screen.dart';
@@ -146,6 +148,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => RuleEditorScreen(initial: state.extra),
       ),
       GoRoute(path: Routes.rulesAssistant, builder: (_, _) => const RulesAssistantScreen()),
+      GoRoute(path: Routes.customizedRules, builder: (_, _) => const CustomizedRulesScreen()),
       GoRoute(path: Routes.aiAssistant, builder: (_, _) => const AssistantScreen()),
       GoRoute(
         path: Routes.aiChat,
@@ -169,6 +172,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.settingsGeneral, builder: (_, _) => const GeneralSettingsScreen()),
       GoRoute(path: Routes.settingsNotifications, builder: (_, _) => const NotificationPreferencesScreen()),
       GoRoute(path: Routes.settingsAvatar, builder: (_, _) => const AvatarCustomizerScreen()),
+      GoRoute(path: Routes.settingsAvatarStudio, builder: (_, _) => const AvatarStudioScreen()),
       GoRoute(path: Routes.settingsSecurity, builder: (_, _) => const SecuritySettingsScreen()),
       GoRoute(path: Routes.settingsMailboxes, builder: (_, _) => const MailboxesSettingsScreen()),
       GoRoute(path: Routes.connectMailbox, builder: (_, _) => const ConnectImapScreen()),

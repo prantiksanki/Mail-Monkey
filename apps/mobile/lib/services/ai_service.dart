@@ -80,6 +80,9 @@ class AiService {
     'text',
   );
 
+  /// One-use ticket for live speech-to-text on the voice relay.
+  Future<String> voiceStreamTicket() async => readString(asMap(await _api.post('/ai/voice-stream/ticket')), 'ticket');
+
   /// Turns a spoken ramble into polished email drafts in several tones.
   Future<List<AiReplyDraft>> composeFromTranscript(String transcript) async => [
     for (final d in asMapList(

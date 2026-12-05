@@ -27,6 +27,7 @@ import {
 	useRulesQuery,
 	useWatchStatusQuery,
 } from "../lib/rules-api";
+import { CustomizedRules } from "./CustomizedRules";
 import { MailboxScopeSwitcher } from "./MailboxScopeSwitcher";
 import { RuleDrawer } from "./RuleDrawer";
 import { RuleFormDialog } from "./RuleFormDialog";
@@ -279,6 +280,9 @@ export function RulesDashboard() {
 						<TabsTrigger variant="pill" value="discover">
 							Discover
 						</TabsTrigger>
+						<TabsTrigger variant="pill" value="customized">
+							Customized Rules
+						</TabsTrigger>
 						<TabsTrigger variant="pill" value="my-rules">
 							My Rules
 							{rules.length > 0 && (
@@ -293,8 +297,14 @@ export function RulesDashboard() {
 					<TabsContent value="discover">
 						<RulesLibrary
 							mailboxId={selectedMailboxId as string}
-							existingRules={rules}
 							onEditSuggestion={handleEditSuggestion}
+						/>
+					</TabsContent>
+
+					{/* ── Customized Rules tab ─────────────────────────────── */}
+					<TabsContent value="customized">
+						<CustomizedRules
+							mailboxId={selectedMailboxId as string}
 						/>
 					</TabsContent>
 

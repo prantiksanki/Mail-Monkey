@@ -52,6 +52,12 @@ Future<void> showNewRuleMenu(BuildContext context, WidgetRef ref, String mailbox
             onTap: () => Navigator.of(context).pop('suggest'),
           ),
           ListTile(
+            leading: const Icon(Icons.dashboard_customize_outlined),
+            title: const Text('Customized Rules'),
+            subtitle: const Text('Ready-made rules you can switch on or off'),
+            onTap: () => Navigator.of(context).pop('library'),
+          ),
+          ListTile(
             leading: const Icon(Icons.forum_outlined),
             title: const Text('Chat with the rules assistant'),
             onTap: () => Navigator.of(context).pop('assistant'),
@@ -81,6 +87,9 @@ Future<void> showNewRuleMenu(BuildContext context, WidgetRef ref, String mailbox
       await _describeRule(context, ref, mailboxId);
     case 'suggest':
       await showRuleSuggestions(context, ref, mailboxId);
+    case 'library':
+      await context.push(Routes.customizedRules);
+      ref.invalidate(rulesProvider(mailboxId));
     case 'assistant':
       await context.push(Routes.rulesAssistant);
       ref.invalidate(rulesProvider(mailboxId));

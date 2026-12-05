@@ -2,10 +2,13 @@ import { ORPCError } from "@orpc/client";
 import { generateWithSarvam } from "@repo/ai";
 import { getUserById, updateUser } from "@repo/database";
 import { logger } from "@repo/logs";
-import { getSignedUploadUrl } from "@repo/storage";
 import { z } from "zod";
 import { userExpensiveLimiter } from "../../../orpc/middleware/rate-limit-user";
 import { protectedProcedure } from "../../../orpc/procedures";
+import {
+	readAvatarSettings,
+	writeAvatarSettings,
+} from "../lib/avatar-settings";
 import {
 	type AiAvatarChoice,
 	AVATAR_AI_SYSTEM_PROMPT,
@@ -19,6 +22,7 @@ import {
 	dicebearUrl,
 	randomSeed,
 } from "../lib/avatar-styles";
+import { uploadAvatarPng } from "../lib/avatar-upload";
 
 const MAX_PNG_BYTES = 1024 * 1024;
 
@@ -50,8 +54,7 @@ async function renderAvatarPng(config: AvatarConfig): Promise<Buffer> {
 }
 
 function storedConfig(raw: unknown): AvatarConfig | null {
-	const parsed = avatarConfigSchema.safeParse(raw);
-	return parsed.success ? parsed.data : null;
+	return readAvatarSettings(raw).classic;
 }
 
 /** Styles, colours and the user's saved avatar settings. */
@@ -104,27 +107,17 @@ export const saveAvatar = protectedProcedure
 	.input(avatarConfigSchema)
 	.handler(async ({ input, context: { user } }) => {
 		const png = await renderAvatarPng(input);
-		const path = `${user.id}.png`;
-		const url = await getSignedUploadUrl(path, { bucket: "avatars" });
-		const res = await fetch(url, {
-			method: "PUT",
-			headers: {
-				"Content-Type": "image/png",
-				// Required by Azure Blob Storage SAS uploads; ignored by S3.
-				"x-ms-blob-type": "BlockBlob",
-			},
-			body: new Uint8Array(png),
+		const image = await uploadAvatarPng(user.id, png);
+		// Keep any Avatar Studio settings alongside these.
+		const previous = (await getUserById(user.id))?.avatarConfig;
+		await updateUser({
+			id: user.id,
+			image,
+			avatarConfig: writeAvatarSettings(previous, {
+				active: "classic",
+				classic: input,
+			}),
 		});
-		const stored = res.ok;
-		if (!stored) {
-			logger.error("[avatar] storage upload failed", { userId: user.id });
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message:
-					"Could not save the avatar. Your current picture is kept.",
-			});
-		}
-		const image = `${path}?v=${Date.now()}`;
-		await updateUser({ id: user.id, image, avatarConfig: input });
 		return { image, config: input };
 	});
 
