@@ -217,152 +217,220 @@ class _AvatarStudioScreenState extends ConsumerState<AvatarStudioScreen> {
     final theme = Theme.of(context);
     final suggestion = _suggestion;
     final shown = suggestion?.selections ?? present;
-    return DefaultTabController(
-      length: catalog.groups.length,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Stack(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(28),
-                      child: SvgPicture.string(
-                        catalog.compose(shown),
-                        width: 168,
-                        height: 168,
-                        semanticsLabel: 'Avatar preview',
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Short screens (small phones, split screen): denser header that
+        // scrolls away with the options, tabs stay pinned.
+        final dense = box.maxHeight < 600;
+        var previewSize = (box.maxWidth * 0.42).clamp(104.0, 220.0);
+        if (box.maxHeight < 720) previewSize = previewSize.clamp(104.0, box.maxHeight * 0.24);
+        // The app theme gives Filled/Outlined buttons an infinite minimum
+        // width (full-width buttons elsewhere). Every button here sits beside
+        // something else, so it gets a bounded width via Expanded/stretch.
+        final compact = OutlinedButton.styleFrom(
+          minimumSize: Size(0, dense ? 34 : 40),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          visualDensity: VisualDensity.compact,
+        );
+
+        final header = Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Row(
+            children: [
+              _Preview(svg: catalog.compose(shown), size: previewSize, isSuggestion: suggestion != null),
+              const SizedBox(width: 12),
+              Expanded(
+                child: suggestion != null
+                    ? _suggestionCard(theme, suggestion)
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: dense ? 4 : 6,
+                        children: [
+                          OutlinedButton.icon(
+                            style: compact,
+                            icon: const Icon(Icons.casino_outlined, size: 18),
+                            label: const Text('Randomize', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            onPressed: () => _commit(catalog.random()),
+                          ),
+                          OutlinedButton.icon(
+                            style: compact,
+                            icon: const Icon(Icons.restart_alt, size: 18),
+                            label: const Text('Reset', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            onPressed: () => _commit(catalog.normalize(catalog.defaults)),
+                          ),
+                          OutlinedButton.icon(
+                            style: compact,
+                            icon: const Icon(Icons.auto_awesome, size: 18),
+                            label: const Text('Describe to AI', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            onPressed: _describe,
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              minimumSize: const Size(0, 32),
+                              textStyle: theme.textTheme.labelMedium,
+                            ),
+                            onPressed: () => context.push(Routes.settingsAvatar),
+                            child: const Text('Photo or classic avatar', textAlign: TextAlign.center),
+                          ),
+                        ],
                       ),
-                    ),
-                    if (suggestion != null)
-                      Positioned(
-                        left: 8,
-                        top: 8,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primary,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            'AI suggestion',
-                            style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onPrimary),
-                          ),
+              ),
+            ],
+          ),
+        );
+
+        // Scrollable so all six categories stay reachable on any width; the
+        // selected tab is scrolled into view automatically.
+        final tabBar = TabBar(
+          indicatorPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          tabs: [for (final g in catalog.groups) Tab(text: g.label)],
+        );
+
+        List<Widget> pickers(String group) => [
+          for (final field in catalog.fieldsIn(group))
+            _FieldPicker(
+              catalog: catalog,
+              field: field,
+              selections: shown,
+              onSelect: (id) => _commit(catalog.apply(present, field.id, id)),
+            ),
+        ];
+
+        final Widget body;
+        if (dense) {
+          body = NestedScrollView(
+            headerSliverBuilder: (context, _) => [
+              SliverToBoxAdapter(child: header),
+              SliverOverlapAbsorber(
+                handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+                sliver: SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _PinnedTabBar(tabBar, theme.colorScheme.surfaceContainerLow),
+                ),
+              ),
+            ],
+            body: TabBarView(
+              children: [
+                for (final g in catalog.groups)
+                  Builder(
+                    builder: (context) => CustomScrollView(
+                      key: PageStorageKey('avatar-studio-${g.id}'),
+                      slivers: [
+                        SliverOverlapInjector(handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context)),
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          sliver: SliverList.list(children: pickers(g.id)),
                         ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          );
+        } else {
+          body = Column(
+            children: [
+              header,
+              tabBar,
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    for (final g in catalog.groups)
+                      ListView(
+                        key: PageStorageKey('avatar-studio-${g.id}'),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        children: pickers(g.id),
                       ),
                   ],
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: suggestion != null
-                      ? _suggestionCard(theme, suggestion)
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            OutlinedButton.icon(
-                              icon: const Icon(Icons.casino_outlined, size: 18),
-                              label: const Text('Randomize'),
-                              onPressed: () => _commit(catalog.random()),
-                            ),
-                            OutlinedButton.icon(
-                              icon: const Icon(Icons.restart_alt, size: 18),
-                              label: const Text('Reset'),
-                              onPressed: () => _commit(catalog.normalize(catalog.defaults)),
-                            ),
-                            OutlinedButton.icon(
-                              icon: const Icon(Icons.auto_awesome, size: 18),
-                              label: const Text('Describe to AI'),
-                              onPressed: _describe,
-                            ),
-                            TextButton(
-                              onPressed: () => context.push(Routes.settingsAvatar),
-                              child: const Text('Photo or classic avatar', textAlign: TextAlign.center),
-                            ),
-                          ],
-                        ),
-                ),
-              ],
-            ),
+              ),
+            ],
+          );
+        }
+
+        return DefaultTabController(
+          length: catalog.groups.length,
+          child: Column(
+            children: [
+              Expanded(child: body),
+              _bottomBar(theme),
+            ],
           ),
-          TabBar(
-            indicatorPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [for (final g in catalog.groups) Tab(text: g.label)],
-          ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                for (final g in catalog.groups)
-                  ListView(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    children: [
-                      for (final field in catalog.fieldsIn(g.id))
-                        _FieldPicker(
-                          catalog: catalog,
-                          field: field,
-                          selections: shown,
-                          onSelect: (id) => _commit(catalog.apply(present, field.id, id)),
-                        ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Row(
+        );
+      },
+    );
+  }
+
+  /// Status on its own full-width line, then Cancel and Save side by side.
+  Widget _bottomBar(ThemeData theme) {
+    final status = _suggestion != null
+        ? 'Apply or discard the AI suggestion first'
+        : _isDirty
+        ? 'Unsaved changes'
+        : _active == 'studio'
+        ? 'This is your profile picture'
+        : 'Saving replaces your current profile picture';
+    return Material(
+      color: theme.colorScheme.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                status,
+                textAlign: TextAlign.center,
+                softWrap: true,
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 8),
+              Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      _isDirty
-                          ? 'Unsaved changes'
-                          : _active == 'studio'
-                          ? 'This is your profile picture'
-                          : 'Saving replaces your current picture',
-                      style: theme.textTheme.bodySmall,
+                    child: OutlinedButton(onPressed: _saving ? null : _cancel, child: const Text('Cancel')),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _saving || _suggestion != null ? null : _save,
+                      child: _saving
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Text('Save avatar'),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: _saving
-                        ? null
-                        : () async {
-                            if (!await _confirmDiscard() || !mounted) return;
-                            // Revert first so the pop isn't blocked as "unsaved".
-                            setState(() {
-                              _present = _saved;
-                              _suggestion = null;
-                            });
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (mounted) context.pop();
-                            });
-                          },
-                    child: const Text('Cancel'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: _saving || suggestion != null ? null : _save,
-                    child: _saving
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('Save'),
                   ),
                 ],
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
+  Future<void> _cancel() async {
+    if (!await _confirmDiscard() || !mounted) return;
+    // Revert first so the pop isn't blocked as "unsaved".
+    setState(() {
+      _present = _saved;
+      _suggestion = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.pop();
+    });
+  }
+
   Widget _suggestionCard(ThemeData theme, _Suggestion suggestion) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           suggestion.changed.isEmpty ? 'No supported changes.' : 'Changes: ${suggestion.changed.join(', ')}.',
@@ -373,17 +441,79 @@ class _AvatarStudioScreenState extends ConsumerState<AvatarStudioScreen> {
           Text("Can't draw yet: ${suggestion.unsupported.join(', ')}.", style: theme.textTheme.bodySmall),
         ],
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
+        Row(
           children: [
-            FilledButton(
-              onPressed: suggestion.changed.isEmpty ? null : () => _commit(suggestion.selections),
-              child: const Text('Apply'),
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                onPressed: suggestion.changed.isEmpty ? null : () => _commit(suggestion.selections),
+                child: const Text('Apply'),
+              ),
             ),
-            TextButton(onPressed: () => setState(() => _suggestion = null), child: const Text('Discard')),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextButton(onPressed: () => setState(() => _suggestion = null), child: const Text('Discard')),
+            ),
           ],
         ),
       ],
+    );
+  }
+}
+
+class _PinnedTabBar extends SliverPersistentHeaderDelegate {
+  _PinnedTabBar(this.tabBar, this.color);
+
+  final TabBar tabBar;
+  final Color color;
+
+  @override
+  double get minExtent => tabBar.preferredSize.height;
+
+  @override
+  double get maxExtent => tabBar.preferredSize.height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
+      Material(color: color, child: tabBar);
+
+  @override
+  bool shouldRebuild(_PinnedTabBar old) => old.tabBar != tabBar || old.color != color;
+}
+
+class _Preview extends StatelessWidget {
+  const _Preview({required this.svg, required this.size, required this.isSuggestion});
+
+  final String svg;
+  final double size;
+  final bool isSuggestion;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(size * 0.16),
+            child: SvgPicture.string(svg, width: size, height: size, semanticsLabel: 'Avatar preview'),
+          ),
+          if (isSuggestion)
+            Positioned(
+              left: 8,
+              top: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(color: theme.colorScheme.primary, borderRadius: BorderRadius.circular(12)),
+                child: Text(
+                  'AI suggestion',
+                  style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onPrimary),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -415,7 +545,7 @@ class _FieldPicker extends StatelessWidget {
             ),
           ),
           SizedBox(
-            height: isColor ? 48 : 104,
+            height: isColor ? 52 : 86 + MediaQuery.textScalerOf(context).scale(16),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),

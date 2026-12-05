@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/push/push_service.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'features/app_lock/app_lock_controller.dart';
+import 'features/app_lock/app_lock_gate.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/mail/mail_providers.dart';
 import 'features/settings/settings_providers.dart';
@@ -28,6 +30,10 @@ class MailMonkeyApp extends ConsumerWidget {
       }
     });
 
+    // Created here, before the router, so App Lock sees lifecycle and back
+    // events first.
+    ref.watch(appLockControllerProvider.select((_) => null));
+
     return MaterialApp.router(
       title: 'Mail Monkey',
       debugShowCheckedModeBanner: false,
@@ -36,6 +42,7 @@ class MailMonkeyApp extends ConsumerWidget {
       // Light only, whatever the phone is set to.
       themeMode: ThemeMode.light,
       routerConfig: ref.watch(appRouterProvider),
+      builder: (context, child) => AppLockGate(child: child ?? const SizedBox.shrink()),
     );
   }
 

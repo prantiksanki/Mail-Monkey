@@ -18,6 +18,10 @@ import 'chats_providers.dart';
 /// several tones for the selected email; picking one fills the field so it can
 /// be edited. Every send asks for confirmation and goes to the original
 /// email's thread, with any attachments as real email attachments.
+///
+/// With no received email to reply to (e.g. a conversation holding only mail
+/// you sent), the composer stays available and sends a new email to
+/// [newEmailTo] instead; the AI button is only offered for replies.
 class SmartReplyBar extends ConsumerStatefulWidget {
   const SmartReplyBar({
     super.key,
@@ -25,6 +29,8 @@ class SmartReplyBar extends ConsumerStatefulWidget {
     required this.target,
     required this.onSent,
     this.replyRequest = 0,
+    this.newEmailTo,
+    this.newEmailSubject = '',
   });
 
   final String mailboxId;
@@ -36,6 +42,12 @@ class SmartReplyBar extends ConsumerStatefulWidget {
   /// Changes whenever the user starts a reply (swipe or Reply): the cursor
   /// goes to the field.
   final int replyRequest;
+
+  /// Address for a new email when there is no [target] to reply to.
+  final String? newEmailTo;
+
+  /// Suggested subject for that new email (editable before sending).
+  final String newEmailSubject;
 
   @override
   ConsumerState<SmartReplyBar> createState() => _SmartReplyBarState();
@@ -133,7 +145,11 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
 
   Future<void> _send() async {
     final target = widget.target;
-    if (target == null || !_canSend) return;
+    if (!_canSend) return;
+    if (target == null) {
+      await _sendNew();
+      return;
+    }
     final body = _text.text.trim();
     final recipient = target.fromEmail.isEmpty ? target.from : target.fromEmail;
     final ok = await showDialog<bool>(
@@ -206,11 +222,97 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
     }
   }
 
+  /// No email to reply to: send a new one to the conversation's contact.
+  Future<void> _sendNew() async {
+    final to = widget.newEmailTo;
+    if (to == null) return;
+    final body = _text.text.trim();
+    final subject = TextEditingController(text: widget.newEmailSubject);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Send this email?'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('To $to, as a new email.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: subject,
+                maxLength: 300,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(labelText: 'Subject', counterText: ''),
+              ),
+              if (body.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(body),
+                ),
+              ],
+              if (_files.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                for (final f in _files)
+                  Text('📎 ${f.name} (${formatBytes(f.size)})', style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Send'),
+          ),
+        ],
+      ),
+    );
+    final subjectText = subject.text.trim();
+    subject.dispose();
+    if (ok != true || !mounted) return;
+    setState(() => _progress = 0);
+    try {
+      await ref
+          .read(conversationServiceProvider)
+          .startChat(
+            widget.mailboxId,
+            to: to,
+            subject: subjectText.isEmpty ? '(no subject)' : subjectText,
+            body: body,
+            attachments: List.of(_files),
+            onSendProgress: (sent, total) {
+              if (mounted && total > 0) setState(() => _progress = sent / total);
+            },
+          );
+      if (!mounted) return;
+      _text.clear();
+      setState(() {
+        _files.clear();
+        _progress = null;
+      });
+      showMessage(context, 'Email sent');
+      await widget.onSent();
+    } on Exception catch (e) {
+      if (mounted) {
+        setState(() => _progress = null);
+        showMessage(context, errorMessage(e), error: true);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final target = widget.target;
-    if (target == null) {
+    if (target == null && widget.newEmailTo == null) {
       return SafeArea(
         top: false,
         child: Padding(
@@ -251,11 +353,18 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
                       maxLength: 20000,
                       enabled: !_sending,
                       textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(hintText: 'Reply…', counterText: '', isDense: true),
+                      decoration: InputDecoration(
+                        hintText: target == null ? 'Write an email…' : 'Reply…',
+                        counterText: '',
+                        isDense: true,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  _AiDraftButton(busy: _generating, onPressed: _generating || _sending ? null : _generate),
+                  // AI drafts need an email to reply to.
+                  if (target != null) ...[
+                    const SizedBox(width: 6),
+                    _AiDraftButton(busy: _generating, onPressed: _generating || _sending ? null : _generate),
+                  ],
                   const SizedBox(width: 6),
                   IconButton.filled(tooltip: 'Send', onPressed: _canSend ? _send : null, icon: const Icon(Icons.send)),
                 ],

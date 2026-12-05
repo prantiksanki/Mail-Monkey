@@ -73,6 +73,7 @@ class ProfileScreen extends ConsumerWidget {
               entry(Icons.alternate_email, 'Mailboxes', Routes.settingsMailboxes),
               entry(Icons.extension_outlined, 'Integrations', Routes.settingsIntegrations),
               entry(Icons.lock_outline, 'Security', Routes.settingsSecurity),
+              entry(Icons.fingerprint, 'Privacy', Routes.settingsPrivacy),
               entry(Icons.warning_amber_outlined, 'Danger zone', Routes.settingsDanger),
             ],
           ),

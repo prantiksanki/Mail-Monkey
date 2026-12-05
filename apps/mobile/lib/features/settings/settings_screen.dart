@@ -57,6 +57,7 @@ class SettingsScreen extends ConsumerWidget {
               Routes.settingsMailboxes,
             ),
             entry(Icons.lock_outline, 'Security', 'Sign-in methods, two-factor, sessions', Routes.settingsSecurity),
+            entry(Icons.fingerprint, 'Privacy', 'App Lock with fingerprint or Face ID', Routes.settingsPrivacy),
           ]),
           group('Appearance', [
             ListTile(

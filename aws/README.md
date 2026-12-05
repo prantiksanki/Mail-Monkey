@@ -65,6 +65,25 @@ Google Cloud Console → **APIs & Services → Credentials →** your OAuth clie
 - Authorized JavaScript origins: the `AppUrl` value
 - Authorized redirect URIs: `<AppUrl>/api/auth/callback/google`
 
+### 4b. Profile-picture storage (S3)
+
+Photos and generated avatars live in a private S3 bucket. It is a separate
+stack so it never touches the EC2 server:
+
+```bash
+ROLE=$(aws cloudformation describe-stack-resource --stack-name mailmonkey   --logical-resource-id InstanceRole --query StackResourceDetail.PhysicalResourceId --output text)
+aws cloudformation deploy --stack-name mailmonkey-storage   --template-file aws/mailmonkey-storage.yml   --parameter-overrides InstanceRoleName=$ROLE AppUrl=https://<elastic-ip>.sslip.io   --capabilities CAPABILITY_IAM
+```
+
+Then add to the Parameter Store `.env` (no keys needed — the server's role
+signs the URLs):
+
+```
+STORAGE_PROVIDER=s3
+S3_REGION=ap-south-1
+S3_AVATARS_BUCKET=<AvatarsBucketName output of the stack>
+```
+
 ### 5. Deploy
 
 Push to `main`, or run **Actions → Deploy to AWS → Run workflow**. The first
