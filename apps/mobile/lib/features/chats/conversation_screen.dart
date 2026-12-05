@@ -215,6 +215,10 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
 
     final latestIncoming = messages.where((m) => !m.isOutgoing).firstOrNull;
     final target = messages.where((m) => m.id == _replyTargetId).firstOrNull ?? latestIncoming;
+    // Nothing received yet (only mail you sent): the composer sends a new
+    // email to whoever you last wrote to here, or the conversation's contact.
+    final latestSent = messages.where((m) => m.isOutgoing).firstOrNull;
+    final newEmailTo = target != null ? null : (_firstAddress(latestSent?.to) ?? org.value?.senders.firstOrNull?.email);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -366,6 +370,8 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
             mailboxId: mailbox.id,
             target: target,
             draftRequest: _draftRequest,
+            newEmailTo: newEmailTo,
+            newEmailSubject: latestSent?.subject ?? '',
             onClearTarget: _replyTargetId == null ? null : () => setState(() => _replyTargetId = null),
             onSent: () async {
               try {
@@ -380,6 +386,13 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
         ],
       ),
     );
+  }
+
+  /// First email address in a To header like `Name <a@b.com>, c@d.com`.
+  static String? _firstAddress(String? header) {
+    if (header == null) return null;
+    final match = RegExp(r'[\w.+-]+@[\w-]+(\.[\w-]+)+').firstMatch(header);
+    return match?.group(0);
   }
 
   static bool _sameDay(DateTime? a, DateTime? b) =>
