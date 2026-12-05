@@ -13,60 +13,73 @@ import type {
 
 let s3Client: S3Client | null = null;
 
+/**
+ * Works with AWS S3 and S3-compatible stores (MinIO, R2…):
+ * - AWS S3: set S3_REGION (or rely on AWS_REGION). Leave S3_ENDPOINT unset.
+ *   Credentials come from S3_ACCESS_KEY_ID/S3_SECRET_ACCESS_KEY if set,
+ *   otherwise from the AWS default chain (e.g. the EC2 instance role), so
+ *   no long-lived key has to be stored on the server.
+ * - Other S3-compatible stores: set S3_ENDPOINT and the access keys.
+ */
 const getS3Client = () => {
 	if (s3Client) {
 		return s3Client;
 	}
 
-	const s3Endpoint = process.env.S3_ENDPOINT as string;
-	if (!s3Endpoint) {
-		throw new Error("Missing env variable S3_ENDPOINT");
+	const endpoint = process.env.S3_ENDPOINT || undefined;
+	const region = process.env.S3_REGION || process.env.AWS_REGION;
+	if (!region && !endpoint) {
+		throw new Error("Missing env variable S3_REGION");
 	}
 
-	const s3Region = (process.env.S3_REGION as string) || "auto";
-
-	const s3AccessKeyId = process.env.S3_ACCESS_KEY_ID as string;
-	if (!s3AccessKeyId) {
+	const accessKeyId = process.env.S3_ACCESS_KEY_ID;
+	const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
+	if (Boolean(accessKeyId) !== Boolean(secretAccessKey)) {
+		throw new Error(
+			"Set both S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY, or neither",
+		);
+	}
+	if (endpoint && !accessKeyId) {
 		throw new Error("Missing env variable S3_ACCESS_KEY_ID");
 	}
 
-	const s3SecretAccessKey = process.env.S3_SECRET_ACCESS_KEY as string;
-	if (!s3SecretAccessKey) {
-		throw new Error("Missing env variable S3_SECRET_ACCESS_KEY");
-	}
-
 	s3Client = new S3Client({
-		region: s3Region,
-		endpoint: s3Endpoint,
-		forcePathStyle: true,
-		credentials: {
-			accessKeyId: s3AccessKeyId,
-			secretAccessKey: s3SecretAccessKey,
-		},
+		region: region || "auto",
+		...(endpoint ? { endpoint, forcePathStyle: true } : {}),
+		...(accessKeyId && secretAccessKey
+			? { credentials: { accessKeyId, secretAccessKey } }
+			: {}),
 	});
 
 	return s3Client;
+};
+
+/**
+ * S3 bucket names are global, so the real name usually differs from the
+ * logical one. S3_AVATARS_BUCKET is read at runtime; the NEXT_PUBLIC_ name is
+ * fixed at build time and only used as a fallback.
+ */
+const bucketNameFor = (bucket: keyof typeof config.bucketNames) => {
+	const bucketName =
+		(bucket === "avatars" && process.env.S3_AVATARS_BUCKET) ||
+		config.bucketNames[bucket];
+	if (!bucketName) {
+		throw new Error("Invalid bucket");
+	}
+	return bucketName;
 };
 
 export const getSignedUploadUrl: GetSignedUploadUrlHandler = async (
 	path,
 	{ bucket },
 ) => {
-	const bucketName =
-		config.bucketNames[bucket as keyof typeof config.bucketNames];
-
-	const s3Client = getS3Client();
 	try {
+		// Content-Type is deliberately not signed: callers send image/png or
+		// the picked file's type. Reads force a safe type (see getSignedUrl).
 		return await getS3SignedUrl(
-			s3Client,
-			new PutObjectCommand({
-				Bucket: bucketName,
-				Key: path,
-				ContentType: "image/jpeg",
-			}),
-			{
-				expiresIn: 60,
-			},
+			getS3Client(),
+			new PutObjectCommand({ Bucket: bucketNameFor(bucket), Key: path }),
+			{ expiresIn: 60 },
 		);
 	} catch (e) {
 		logger.error(e);
@@ -79,19 +92,20 @@ export const getSignedUrl: GetSignedUrlHander = async (
 	path,
 	{ bucket, expiresIn },
 ) => {
-	const bucketName =
-		config.bucketNames[bucket as keyof typeof config.bucketNames];
-
-	if (!bucketName) {
-		throw new Error("Invalid bucket");
-	}
-
-	const s3Client = getS3Client();
 	try {
-		return getS3SignedUrl(
-			s3Client,
-			new GetObjectCommand({ Bucket: bucketName, Key: path }),
-			{ expiresIn },
+		// This app's only bucket ("avatars") holds profile pictures. Force
+		// image/jpeg + inline on every read, whatever Content-Type the upload
+		// sent, so a stored HTML/SVG file can never be served as such (same
+		// protection as the Azure provider).
+		return await getS3SignedUrl(
+			getS3Client(),
+			new GetObjectCommand({
+				Bucket: bucketNameFor(bucket),
+				Key: path,
+				ResponseContentType: "image/jpeg",
+				ResponseContentDisposition: "inline",
+			}),
+			{ expiresIn: expiresIn ?? 60 * 60 },
 		);
 	} catch (e) {
 		logger.error(e);
