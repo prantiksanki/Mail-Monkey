@@ -368,10 +368,6 @@ class ConversationTile extends StatelessWidget {
         padding: const EdgeInsets.only(top: 2),
         child: Row(
           children: [
-            if (item.latestSummary != null) ...[
-              Icon(Icons.auto_awesome, size: 14, color: theme.colorScheme.primary, semanticLabel: 'AI summary'),
-              const SizedBox(width: 4),
-            ],
             Expanded(
               child: Text(
                 '${item.latestIsOutgoing ? 'You: ' : ''}${item.preview}',

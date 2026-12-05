@@ -93,6 +93,7 @@ class ProfileScreen extends ConsumerWidget {
           const _Header('Settings'),
           entry(Icons.person_outline, 'General', Routes.settingsGeneral),
           entry(Icons.face_retouching_natural, 'Customize avatar', Routes.settingsAvatar),
+          entry(Icons.palette_outlined, 'Avatar Studio', Routes.settingsAvatarStudio),
           entry(Icons.notifications_active_outlined, 'Notifications', Routes.settingsNotifications),
           entry(Icons.alternate_email, 'Mailboxes', Routes.settingsMailboxes),
           entry(Icons.extension_outlined, 'Integrations', Routes.settingsIntegrations),

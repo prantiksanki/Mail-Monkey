@@ -9,7 +9,6 @@ import {
 	InboxIcon,
 	MessageSquarePlusIcon,
 	SearchIcon,
-	SparklesIcon,
 	StarIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -174,12 +173,6 @@ export function ConversationList() {
 												</span>
 											</div>
 											<div className="mt-0.5 flex items-center gap-2">
-												{c.latestSummary && (
-													<SparklesIcon
-														className="size-3.5 shrink-0 text-primary"
-														aria-label="AI summary"
-													/>
-												)}
 												<p className="line-clamp-1 flex-1 text-muted-foreground text-sm">
 													{c.latestIsOutgoing && (
 														<span className="font-medium">

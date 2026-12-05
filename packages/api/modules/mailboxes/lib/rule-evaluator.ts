@@ -25,6 +25,7 @@ import {
 	OBSERVABLE_FIELDS_DESCRIPTION,
 } from "./ai-classification-contract";
 import type { ParsedEmail } from "./email-parser";
+import { senderMatches } from "./rule-library";
 
 const MATCH_ZOD_SCHEMA = z.object({
 	match: z.boolean(),
@@ -256,11 +257,13 @@ export async function evaluateRule(
 	email: ParsedEmail,
 	condition: RuleCondition,
 ): Promise<boolean> {
+	const fromAny = condition.static?.fromAny ?? null;
 	const hasStatic =
 		condition.static &&
 		(condition.static.from ||
 			condition.static.to ||
-			condition.static.subject);
+			condition.static.subject ||
+			fromAny);
 	const hasAi = !!condition.aiInstructions;
 
 	// No conditions at all → always match
@@ -283,6 +286,18 @@ export async function evaluateRule(
 			messageId: email.id,
 			pattern,
 			emailFrom: email.from,
+			matched,
+		});
+		results.push(matched);
+	}
+
+	// A sender list (VIP/client rules). An empty list matches nothing — it
+	// must never fall through to the "no conditions → match all" case.
+	if (fromAny) {
+		const matched = senderMatches(email.fromEmail, fromAny);
+		logger.info("[rule-evaluator] Static sender-list condition", {
+			messageId: email.id,
+			senders: fromAny.length,
 			matched,
 		});
 		results.push(matched);

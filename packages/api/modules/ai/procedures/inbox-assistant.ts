@@ -72,6 +72,7 @@ import {
 	createZoomMeeting,
 } from "../../mailboxes/lib/zoom-client";
 import { resolveUserPlan } from "../../payments/lib/resolve-plan";
+import { closeUnansweredApprovals } from "../lib/unanswered-approvals";
 import {
 	applyDraftEdit,
 	applyLabelToEmailInput,
@@ -247,7 +248,7 @@ export const inboxAssistant = protectedProcedure
 			model: textModel,
 			system: buildSystemPrompt(new Date(), timeZone),
 			messages: await convertToModelMessages(
-				messages as unknown as UIMessage[],
+				closeUnansweredApprovals(messages as unknown as UIMessage[]),
 			),
 			// Allow a few tool round-trips (search → read → answer → cite) before
 			// forcing a final text answer.

@@ -5,10 +5,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/config/env.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers.dart';
+import '../../core/routing/routes.dart';
 import '../../models/json.dart';
 import '../../shared/widgets/state_views.dart';
 import '../auth/auth_controller.dart';
@@ -180,6 +182,16 @@ class _AvatarCustomizerScreenState extends ConsumerState<AvatarCustomizerScreen>
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
+                Card(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  child: ListTile(
+                    leading: const Icon(Icons.palette_outlined),
+                    title: const Text('Avatar Studio'),
+                    subtitle: const Text('Build a character piece by piece: face, hair, outfit and more.'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push(Routes.settingsAvatarStudio),
+                  ),
+                ),
                 Center(
                   child: SizedBox(
                     width: 160,
