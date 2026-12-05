@@ -1,13 +1,18 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/config/env.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_theme.dart';
 import '../../models/conversation.dart';
 import '../../shared/utils/format.dart';
+import '../../shared/widgets/glass.dart';
+import '../../shared/widgets/glass_menu.dart';
+import '../../shared/widgets/glass_shine_card.dart';
 import '../../shared/widgets/mailbox_switcher.dart';
 import '../../shared/widgets/state_views.dart';
 import '../auth/auth_controller.dart';
@@ -77,7 +82,18 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
     final mailbox = ref.watch(selectedMailboxProvider);
     final mailboxes = ref.watch(mailboxesProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Chats'), actions: const [_FoldersMenu(), _ProfileMenu(), SizedBox(width: 8)]),
+      appBar: AppBar(
+        centerTitle: false,
+        toolbarHeight: 72,
+        titleSpacing: 20,
+        title: const Text('Chats', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -0.8)),
+        actions: const [
+          GlassSurface(child: _FoldersMenu()),
+          SizedBox(width: 10),
+          GlassSurface(child: _ProfileMenu()),
+          SizedBox(width: 16),
+        ],
+      ),
       floatingActionButton: mailbox == null
           ? null
           : FloatingActionButton(
@@ -100,12 +116,11 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
                       .refresh(),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
                   child: SearchBar(
                     controller: _search,
                     hintText: 'Search organizations, people or addresses',
                     leading: const Icon(Icons.search),
-                    elevation: const WidgetStatePropertyAll(0),
                     onChanged: (v) {
                       _debounce?.cancel();
                       _debounce = Timer(const Duration(milliseconds: 350), () => setState(() => _query = v.trim()));
@@ -153,9 +168,10 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
                 : ListView.separated(
                     controller: _scroll,
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.only(bottom: 88), // clear of the FAB
+                    // Bottom space clears the FAB and nav bar.
+                    padding: EdgeInsets.fromLTRB(12, 10, 12, 88 + MediaQuery.paddingOf(context).bottom),
                     itemCount: state.items.length + (state.hasMore ? 1 : 0),
-                    separatorBuilder: (_, _) => const Divider(height: 1, indent: 76),
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
                       if (i >= state.items.length) {
                         return const Padding(
@@ -163,14 +179,16 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
                           child: Center(child: CircularProgressIndicator()),
                         );
                       }
-                      return ConversationTile(
-                        item: state.items[i],
-                        onTap: () async {
-                          final orgId = state.items[i].organizationId;
-                          ref.read(conversationsProvider(key).notifier).markOpened(orgId);
-                          await context.push(Routes.chatPath(orgId));
-                          unawaited(ref.read(conversationsProvider(key).notifier).refresh());
-                        },
+                      return GlassShineCard(
+                        child: ConversationTile(
+                          item: state.items[i],
+                          onTap: () async {
+                            final orgId = state.items[i].organizationId;
+                            ref.read(conversationsProvider(key).notifier).markOpened(orgId);
+                            await context.push(Routes.chatPath(orgId));
+                            unawaited(ref.read(conversationsProvider(key).notifier).refresh());
+                          },
+                        ),
                       );
                     },
                   ),
@@ -217,32 +235,45 @@ class _FoldersMenu extends StatelessWidget {
   const _FoldersMenu();
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<String>(
+  Widget build(BuildContext context) => GlassMenuButton<String>(
     tooltip: 'Folders and more',
     icon: const Icon(Icons.more_vert),
     onSelected: (route) => context.push(route),
     itemBuilder: (_) => [
-      _item(Routes.inboxPath(folder: 'sent'), Icons.send_outlined, 'Sent'),
-      _item(Routes.drafts, Icons.drafts_outlined, 'Drafts'),
-      _item(Routes.scheduled, Icons.schedule_send_outlined, 'Scheduled'),
-      _item(Routes.snoozed, Icons.snooze_outlined, 'Snoozed'),
-      _item(Routes.inboxPath(folder: 'trash'), Icons.delete_outline, 'Trash'),
-      _item(Routes.inboxPath(folder: 'spam'), Icons.report_gmailerrorred_outlined, 'Spam'),
-      _item(Routes.inboxPath(folder: 'all'), Icons.all_inbox_outlined, 'All mail'),
-      _item(Routes.inboxPath(), Icons.inbox_outlined, 'Classic inbox'),
+      _heading('Mail'),
+      _item(Routes.inboxPath(), CupertinoIcons.tray, 'Classic inbox'),
+      _item(Routes.inboxPath(folder: 'sent'), CupertinoIcons.paperplane, 'Sent'),
+      _item(Routes.drafts, CupertinoIcons.doc_text, 'Drafts'),
+      _item(Routes.scheduled, CupertinoIcons.clock, 'Scheduled'),
+      _item(Routes.snoozed, CupertinoIcons.moon_zzz, 'Snoozed'),
       const PopupMenuDivider(),
-      _item(Routes.directory, Icons.contacts_outlined, 'Contacts'),
-      _item(Routes.blockedSenders, Icons.block, 'Blocked senders'),
+      _heading('Storage'),
+      _item(Routes.inboxPath(folder: 'all'), CupertinoIcons.archivebox, 'All mail'),
+      _item(Routes.inboxPath(folder: 'spam'), CupertinoIcons.exclamationmark_octagon, 'Spam'),
+      _item(Routes.inboxPath(folder: 'trash'), CupertinoIcons.trash, 'Trash'),
+      const PopupMenuDivider(),
+      _heading('People'),
+      _item(Routes.directory, CupertinoIcons.person_2, 'Contacts'),
+      _item(Routes.blockedSenders, CupertinoIcons.nosign, 'Blocked senders'),
     ],
+  );
+
+  static PopupMenuItem<String> _heading(String label) => PopupMenuItem(
+    enabled: false,
+    height: 32,
+    child: Text(
+      label.toUpperCase(),
+      style: const TextStyle(color: Brand.deep, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1),
+    ),
   );
 
   static PopupMenuItem<String> _item(String route, IconData icon, String label) => PopupMenuItem(
     value: route,
-    child: ListTile(leading: Icon(icon), title: Text(label), contentPadding: EdgeInsets.zero, dense: true),
+    child: ListTile(leading: MenuIcon(icon), title: Text(label), contentPadding: EdgeInsets.zero, dense: true),
   );
 }
 
-/// Avatar menu: account, mailbox, profile, settings, sign out.
+/// Avatar menu: mailbox, profile, avatar, settings, integrations and creator.
 class _ProfileMenu extends ConsumerWidget {
   const _ProfileMenu();
 
@@ -250,7 +281,7 @@ class _ProfileMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).value?.user;
     final image = Env.imageUrl(user?.image);
-    return PopupMenuButton<String>(
+    return GlassMenuButton<String>(
       tooltip: 'Profile and settings',
       icon: CircleAvatar(
         radius: 16,
@@ -258,41 +289,22 @@ class _ProfileMenu extends ConsumerWidget {
         child: image == null ? Text(user?.initials ?? '?', style: const TextStyle(fontSize: 12)) : null,
       ),
       onSelected: (value) async {
-        if (value == 'signout') {
-          final ok = await confirmAction(
-            context,
-            title: 'Sign out?',
-            message: "You'll need to sign in again to use Mail Monkey.",
-            confirmLabel: 'Sign out',
-            destructive: false,
-          );
-          if (ok) await ref.read(authControllerProvider.notifier).signOut();
-        } else if (value == 'mailbox') {
-          if (!context.mounted) return;
+        if (value == 'mailbox') {
           await showModalBottomSheet<void>(
             context: context,
             builder: (_) => const SafeArea(
               child: Padding(padding: EdgeInsets.all(16), child: MailboxSwitcher()),
             ),
           );
-        } else if (context.mounted) {
+        } else {
           await context.push(value);
         }
       },
       itemBuilder: (_) => [
-        PopupMenuItem(
-          enabled: false,
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(user == null || user.name.isEmpty ? (user?.email ?? '') : user.name),
-            subtitle: Text(user?.email ?? ''),
-          ),
-        ),
-        const PopupMenuDivider(),
         const PopupMenuItem(
           value: 'mailbox',
           child: ListTile(
-            leading: Icon(Icons.swap_horiz),
+            leading: MenuIcon(CupertinoIcons.arrow_right_arrow_left),
             title: Text('Switch mailbox'),
             contentPadding: EdgeInsets.zero,
             dense: true,
@@ -301,8 +313,17 @@ class _ProfileMenu extends ConsumerWidget {
         const PopupMenuItem(
           value: Routes.profile,
           child: ListTile(
-            leading: Icon(Icons.person_outline),
+            leading: MenuIcon(CupertinoIcons.person),
             title: Text('Profile'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+          ),
+        ),
+        const PopupMenuItem(
+          value: Routes.settingsAvatar,
+          child: ListTile(
+            leading: MenuIcon(CupertinoIcons.person_crop_circle),
+            title: Text('Avatar'),
             contentPadding: EdgeInsets.zero,
             dense: true,
           ),
@@ -310,18 +331,26 @@ class _ProfileMenu extends ConsumerWidget {
         const PopupMenuItem(
           value: Routes.settings,
           child: ListTile(
-            leading: Icon(Icons.settings_outlined),
+            leading: MenuIcon(CupertinoIcons.gear_alt),
             title: Text('Settings'),
             contentPadding: EdgeInsets.zero,
             dense: true,
           ),
         ),
-        const PopupMenuDivider(),
         const PopupMenuItem(
-          value: 'signout',
+          value: Routes.settingsIntegrations,
           child: ListTile(
-            leading: Icon(Icons.logout),
-            title: Text('Sign out'),
+            leading: MenuIcon(CupertinoIcons.square_grid_2x2),
+            title: Text('Integrations'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+          ),
+        ),
+        const PopupMenuItem(
+          value: Routes.creator,
+          child: ListTile(
+            leading: MenuIcon(CupertinoIcons.person_crop_rectangle),
+            title: Text('Creator'),
             contentPadding: EdgeInsets.zero,
             dense: true,
           ),
@@ -343,7 +372,7 @@ class ConversationTile extends StatelessWidget {
     final unread = item.unreadCount > 0;
     return ListTile(
       onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       leading: OrgAvatar(name: item.name),
       title: Row(
         children: [

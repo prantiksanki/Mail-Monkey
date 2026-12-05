@@ -7,6 +7,7 @@ import '../../core/config/env.dart';
 import '../../shared/utils/format.dart';
 import '../../shared/widgets/state_views.dart';
 import '../settings/settings_providers.dart';
+import '../../shared/widgets/glass.dart';
 
 const _pageSize = 25;
 
@@ -24,7 +25,13 @@ class AdminScreen extends StatelessWidget {
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Admin'),
-        bottom: const TabBar(tabs: [Tab(text: 'Users'), Tab(text: 'Organizations')]),
+        bottom: const TabBar(
+          indicatorPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          tabs: [
+            Tab(text: 'Users'),
+            Tab(text: 'Organizations'),
+          ],
+        ),
       ),
       body: const TabBarView(children: [_AdminList(users: true), _AdminList(users: false)]),
     ),
@@ -79,22 +86,24 @@ class _AdminListState extends ConsumerState<_AdminList> with AutomaticKeepAliveC
         _total = page.total;
         _rows.addAll([
           for (final u in page.users)
-            ListTile(
-              leading: CircleAvatar(
-                backgroundImage: Env.imageUrl(u.image) == null ? null : NetworkImage(Env.imageUrl(u.image)!),
-                child: u.image == null ? Text(u.name.isEmpty ? '?' : u.name[0].toUpperCase()) : null,
+            GlassTile(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundImage: Env.imageUrl(u.image) == null ? null : NetworkImage(Env.imageUrl(u.image)!),
+                  child: u.image == null ? Text(u.name.isEmpty ? '?' : u.name[0].toUpperCase()) : null,
+                ),
+                title: Text(u.name.isEmpty ? u.email : u.name),
+                subtitle: Text(
+                  [
+                    u.email,
+                    if (u.role == 'admin') 'Admin',
+                    if (u.accountType != 'STANDARD') u.accountType.toLowerCase(),
+                    if (u.banned) 'Banned',
+                    if (!u.emailVerified) 'Unverified',
+                  ].join(' · '),
+                ),
+                trailing: Text(formatListDate(u.createdAt)),
               ),
-              title: Text(u.name.isEmpty ? u.email : u.name),
-              subtitle: Text(
-                [
-                  u.email,
-                  if (u.role == 'admin') 'Admin',
-                  if (u.accountType != 'STANDARD') u.accountType.toLowerCase(),
-                  if (u.banned) 'Banned',
-                  if (!u.emailVerified) 'Unverified',
-                ].join(' · '),
-              ),
-              trailing: Text(formatListDate(u.createdAt)),
             ),
         ]);
       } else {
@@ -102,11 +111,15 @@ class _AdminListState extends ConsumerState<_AdminList> with AutomaticKeepAliveC
         _total = page.total;
         _rows.addAll([
           for (final o in page.organizations)
-            ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.business)),
-              title: Text(o.name),
-              subtitle: Text('${o.membersCount} member${o.membersCount == 1 ? '' : 's'}${o.slug == null ? '' : ' · ${o.slug}'}'),
-              trailing: Text(formatListDate(o.createdAt)),
+            GlassTile(
+              child: ListTile(
+                leading: const CircleAvatar(child: Icon(Icons.business)),
+                title: Text(o.name),
+                subtitle: Text(
+                  '${o.membersCount} member${o.membersCount == 1 ? '' : 's'}${o.slug == null ? '' : ' · ${o.slug}'}',
+                ),
+                trailing: Text(formatListDate(o.createdAt)),
+              ),
             ),
         ]);
       }
@@ -152,7 +165,10 @@ class _AdminListState extends ConsumerState<_AdminList> with AutomaticKeepAliveC
                         ),
                       ..._rows,
                       if (_loading)
-                        const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+                        const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
                       else if (_rows.length < _total)
                         TextButton(onPressed: () => _load(reset: false), child: const Text('Load more')),
                     ],

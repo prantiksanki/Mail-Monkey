@@ -284,6 +284,7 @@ class _AvatarStudioScreenState extends ConsumerState<AvatarStudioScreen> {
         // Scrollable so all six categories stay reachable on any width; the
         // selected tab is scrolled into view automatically.
         final tabBar = TabBar(
+          indicatorPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           isScrollable: true,
           tabAlignment: TabAlignment.start,
           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -309,7 +310,7 @@ class _AvatarStudioScreenState extends ConsumerState<AvatarStudioScreen> {
                 handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
                 sliver: SliverPersistentHeader(
                   pinned: true,
-                  delegate: _PinnedTabBar(tabBar, theme.scaffoldBackgroundColor),
+                  delegate: _PinnedTabBar(tabBar, theme.colorScheme.surfaceContainerLow),
                 ),
               ),
             ],

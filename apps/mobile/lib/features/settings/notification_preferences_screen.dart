@@ -8,6 +8,7 @@ import '../../core/push/push_service.dart';
 import '../../services/push_api.dart';
 import '../../shared/widgets/state_views.dart';
 import 'push_settings_tile.dart';
+import '../../shared/widgets/glass.dart';
 
 final _prefsProvider = FutureProvider.autoDispose<({NotificationPrefs prefs, bool configured})>(
   (ref) => ref.watch(pushApiProvider).preferences(),
@@ -115,114 +116,138 @@ class _NotificationPreferencesScreenState extends ConsumerState<NotificationPref
                   'Push delivery isn\'t set up on the server yet. Your choices are saved and apply once it is.',
                 ),
               const _Header('This phone'),
-              const PushSettingsTile(),
+              GlassGroup(children: [const PushSettingsTile()]),
               const _Header('All devices'),
-              SwitchListTile(
-                title: const Text('Allow notifications'),
-                subtitle: const Text('Master switch for every notification'),
-                value: on,
-                onChanged: (v) => _save({'enabled': v}),
+              GlassGroup(
+                children: [
+                  SwitchListTile(
+                    title: const Text('Allow notifications'),
+                    subtitle: const Text('Master switch for every notification'),
+                    value: on,
+                    onChanged: (v) => _save({'enabled': v}),
+                  ),
+                ],
               ),
               const _Header('What to notify'),
-              SwitchListTile(
-                title: const Text('New emails'),
-                value: p.newEmail,
-                onChanged: on ? (v) => _save({'newEmail': v}) : null,
-              ),
-              SwitchListTile(
-                title: const Text('Important emails only'),
-                subtitle: const Text('Only mail Gmail marks as important'),
-                value: p.importantOnly,
-                onChanged: on && p.newEmail ? (v) => _save({'importantOnly': v}) : null,
-              ),
-              SwitchListTile(
-                title: const Text('Calendar reminders'),
-                value: p.calendarReminders,
-                onChanged: on ? (v) => _save({'calendarReminders': v}) : null,
-              ),
-              SwitchListTile(
-                title: const Text('Rule alerts'),
-                subtitle: const Text('When your rules act on new mail'),
-                value: p.ruleAlerts,
-                onChanged: on ? (v) => _save({'ruleAlerts': v}) : null,
+              GlassGroup(
+                children: [
+                  SwitchListTile(
+                    title: const Text('New emails'),
+                    value: p.newEmail,
+                    onChanged: on ? (v) => _save({'newEmail': v}) : null,
+                  ),
+                  SwitchListTile(
+                    title: const Text('Important emails only'),
+                    subtitle: const Text('Only mail Gmail marks as important'),
+                    value: p.importantOnly,
+                    onChanged: on && p.newEmail ? (v) => _save({'importantOnly': v}) : null,
+                  ),
+                  SwitchListTile(
+                    title: const Text('Calendar reminders'),
+                    value: p.calendarReminders,
+                    onChanged: on ? (v) => _save({'calendarReminders': v}) : null,
+                  ),
+                  SwitchListTile(
+                    title: const Text('Rule alerts'),
+                    subtitle: const Text('When your rules act on new mail'),
+                    value: p.ruleAlerts,
+                    onChanged: on ? (v) => _save({'ruleAlerts': v}) : null,
+                  ),
+                ],
               ),
               const _Header('Sound and vibration'),
-              SwitchListTile(
-                title: const Text('Sound'),
-                value: p.sound,
-                onChanged: on ? (v) => _save({'sound': v}) : null,
-              ),
-              ListTile(
-                enabled: on && p.sound,
-                title: const Text('Notification sound'),
-                trailing: DropdownButton<String>(
-                  value: p.soundName == 'none' ? 'none' : 'default',
-                  onChanged: on && p.sound ? (v) => _save({'soundName': v}) : null,
-                  items: const [
-                    DropdownMenuItem(value: 'default', child: Text('System default')),
-                    DropdownMenuItem(value: 'none', child: Text('None')),
-                  ],
-                ),
-              ),
-              SwitchListTile(
-                title: const Text('Vibration'),
-                value: p.vibration,
-                onChanged: on ? (v) => _save({'vibration': v}) : null,
+              GlassGroup(
+                children: [
+                  SwitchListTile(
+                    title: const Text('Sound'),
+                    value: p.sound,
+                    onChanged: on ? (v) => _save({'sound': v}) : null,
+                  ),
+                  ListTile(
+                    enabled: on && p.sound,
+                    title: const Text('Notification sound'),
+                    trailing: DropdownButton<String>(
+                      value: p.soundName == 'none' ? 'none' : 'default',
+                      onChanged: on && p.sound ? (v) => _save({'soundName': v}) : null,
+                      items: const [
+                        DropdownMenuItem(value: 'default', child: Text('System default')),
+                        DropdownMenuItem(value: 'none', child: Text('None')),
+                      ],
+                    ),
+                  ),
+                  SwitchListTile(
+                    title: const Text('Vibration'),
+                    value: p.vibration,
+                    onChanged: on ? (v) => _save({'vibration': v}) : null,
+                  ),
+                ],
               ),
               const _Header('Preview'),
-              RadioGroup<String>(
-                groupValue: p.preview,
-                onChanged: (v) {
-                  if (on && v != null) _save({'preview': v});
-                },
-                child: Column(
-                  children: [
-                    for (final o in const [
-                      ('full', 'Full', 'Sender, subject and preview'),
-                      ('sender', 'Sender only', 'Sender and subject'),
-                      ('minimal', 'Minimal', '"You have a new email"'),
-                    ])
-                      RadioListTile<String>(enabled: on, value: o.$1, title: Text(o.$2), subtitle: Text(o.$3)),
-                  ],
-                ),
+              GlassGroup(
+                children: [
+                  RadioGroup<String>(
+                    groupValue: p.preview,
+                    onChanged: (v) {
+                      if (on && v != null) _save({'preview': v});
+                    },
+                    child: Column(
+                      children: [
+                        for (final o in const [
+                          ('full', 'Full', 'Sender, subject and preview'),
+                          ('sender', 'Sender only', 'Sender and subject'),
+                          ('minimal', 'Minimal', '"You have a new email"'),
+                        ])
+                          RadioListTile<String>(enabled: on, value: o.$1, title: Text(o.$2), subtitle: Text(o.$3)),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               const _Header('Quiet hours'),
-              SwitchListTile(
-                title: const Text('Quiet hours'),
-                subtitle: const Text('Notifications arrive silently; mail is still processed'),
-                value: p.quietHoursEnabled,
-                onChanged: on ? (v) => _save({'quietHoursEnabled': v}) : null,
-              ),
-              ListTile(
-                enabled: on && p.quietHoursEnabled,
-                title: const Text('From'),
-                trailing: Text(p.quietStart),
-                onTap: () => _pickTime('quietStart', p.quietStart),
-              ),
-              ListTile(
-                enabled: on && p.quietHoursEnabled,
-                title: const Text('To'),
-                subtitle: Text('Timezone: ${p.timeZone}'),
-                trailing: Text(p.quietEnd),
-                onTap: () => _pickTime('quietEnd', p.quietEnd),
+              GlassGroup(
+                children: [
+                  SwitchListTile(
+                    title: const Text('Quiet hours'),
+                    subtitle: const Text('Notifications arrive silently; mail is still processed'),
+                    value: p.quietHoursEnabled,
+                    onChanged: on ? (v) => _save({'quietHoursEnabled': v}) : null,
+                  ),
+                  ListTile(
+                    enabled: on && p.quietHoursEnabled,
+                    title: const Text('From'),
+                    trailing: Text(p.quietStart),
+                    onTap: () => _pickTime('quietStart', p.quietStart),
+                  ),
+                  ListTile(
+                    enabled: on && p.quietHoursEnabled,
+                    title: const Text('To'),
+                    subtitle: Text('Timezone: ${p.timeZone}'),
+                    trailing: Text(p.quietEnd),
+                    onTap: () => _pickTime('quietEnd', p.quietEnd),
+                  ),
+                ],
               ),
               const _Header('Muted senders'),
               const _Note('No notifications from these addresses. They are not blocked — their mail still appears.'),
-              for (final email in p.mutedSenders)
-                ListTile(
-                  leading: const Icon(Icons.notifications_off_outlined),
-                  title: Text(email),
-                  trailing: IconButton(
-                    tooltip: 'Unmute',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => _save({'mutedSenders': p.mutedSenders.where((e) => e != email).toList()}),
+              GlassGroup(
+                children: [
+                  for (final email in p.mutedSenders)
+                    ListTile(
+                      leading: const Icon(Icons.notifications_off_outlined),
+                      title: Text(email),
+                      trailing: IconButton(
+                        tooltip: 'Unmute',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => _save({'mutedSenders': p.mutedSenders.where((e) => e != email).toList()}),
+                      ),
+                    ),
+                  ListTile(
+                    enabled: on,
+                    leading: const Icon(Icons.add),
+                    title: const Text('Mute a sender'),
+                    onTap: () => _addMutedSender(p),
                   ),
-                ),
-              ListTile(
-                enabled: on,
-                leading: const Icon(Icons.add),
-                title: const Text('Mute a sender'),
-                onTap: () => _addMutedSender(p),
+                ],
               ),
               const _Header('Muted categories'),
               Padding(
@@ -268,7 +293,7 @@ class _Header extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
     child: Text(
       text.toUpperCase(),
-      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurface),
     ),
   );
 }

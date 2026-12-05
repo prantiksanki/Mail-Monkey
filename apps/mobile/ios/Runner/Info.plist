@@ -77,6 +77,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Mail Monkey uses Face ID to unlock the app when App Lock is on.</string>
 </dict>

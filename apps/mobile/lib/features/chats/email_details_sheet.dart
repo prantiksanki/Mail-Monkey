@@ -7,6 +7,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../models/conversation.dart';
+import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/state_views.dart';
 import '../mail/message/email_body_view.dart';
 import 'chats_providers.dart';
@@ -24,14 +25,35 @@ Future<void> showEmailDetailsSheet(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  showDragHandle: true,
+  showDragHandle: false,
+  // The sheet itself is clear so that the glass shows the chat behind it.
+  backgroundColor: Colors.transparent,
+  elevation: 0,
+  barrierColor: const Color(0x33001B33),
   builder: (_) => DraggableScrollableSheet(
     expand: false,
     initialChildSize: 0.92,
     minChildSize: 0.5,
     maxChildSize: 1,
-    builder: (_, _) =>
-        _EmailDetails(mailboxId: mailboxId, messageId: messageId, onReply: onReply, onForward: onForward),
+    builder: (context, _) => LiquidGlass(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(2)),
+            ),
+            Expanded(
+              child: _EmailDetails(mailboxId: mailboxId, messageId: messageId, onReply: onReply, onForward: onForward),
+            ),
+          ],
+        ),
+      ),
+    ),
   ),
 );
 
@@ -104,23 +126,21 @@ class _EmailDetailsState extends ConsumerState<_EmailDetails> {
                       spacing: 8,
                       children: [
                         if (widget.onReply != null && !email.isOutgoing)
-                          FilledButton.tonalIcon(
-                            style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                          LiquidGlassButton(
+                            icon: Icons.reply,
+                            label: 'Reply',
                             onPressed: () {
                               Navigator.of(context).pop();
                               widget.onReply!();
                             },
-                            icon: const Icon(Icons.reply, size: 18),
-                            label: const Text('Reply'),
                           ),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                        LiquidGlassButton(
+                          icon: Icons.forward,
+                          label: 'Forward',
                           onPressed: () {
                             Navigator.of(context).pop();
                             widget.onForward();
                           },
-                          icon: const Icon(Icons.forward, size: 18),
-                          label: const Text('Forward'),
                         ),
                       ],
                     ),
@@ -149,9 +169,18 @@ class _EmailDetailsState extends ConsumerState<_EmailDetails> {
                   ],
                 ),
               ),
-              const Divider(height: 1),
+              // The email keeps a solid card of its own so it stays readable.
               Expanded(
-                child: EmailBodyView(bodyHtml: email.bodyHtml, bodyText: email.bodyText),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(22),
+                    child: ColoredBox(
+                      color: Colors.white,
+                      child: EmailBodyView(bodyHtml: email.bodyHtml, bodyText: email.bodyText),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/routing/routes.dart';
+import 'glass_nav_bar.dart';
 
 /// Primary navigation (per the wireframe): Chat, Calendar, Voice, Dashboard,
 /// Rules. Voice is the prominent centre button and opens the full-screen
@@ -24,47 +25,49 @@ class HomeShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      body: child,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        onDestinationSelected: (i) {
-          if (i == 2) {
-            context.push(Routes.voiceAssistant);
-          } else if (i != _index) {
-            context.go(_tabs[i]);
-          }
+      // Content scrolls behind the glass bar.
+      extendBody: true,
+      body: Builder(
+        builder: (context) {
+          // extendBody reports the bar's height as `padding` only. Tab screens'
+          // floating action buttons are placed from `viewPadding`, so copy it
+          // across to keep them above the bar.
+          final media = MediaQuery.of(context);
+          return MediaQuery(
+            data: media.copyWith(viewPadding: media.viewPadding.copyWith(bottom: media.padding.bottom)),
+            child: child,
+          );
         },
-        destinations: [
-          const NavigationDestination(icon: Icon(Icons.chat_outlined), selectedIcon: Icon(Icons.chat), label: 'Chat'),
-          const NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined),
-            selectedIcon: Icon(Icons.calendar_month),
-            label: 'Calendar',
+      ),
+      // A fade below the bar only (the bar itself must stay see-through), so
+      // rows do not clutter the phone's own buttons.
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x00EAF9FF), Color(0x00EAF9FF), Color(0xD9EAF9FF)],
+            stops: [0, 0.6, 1],
           ),
-          NavigationDestination(
-            icon: CircleAvatar(
-              radius: 24,
-              backgroundColor: scheme.primary,
-              foregroundColor: scheme.onPrimary,
-              child: const Icon(Icons.mic, size: 26),
-            ),
-            label: 'Voice',
-            tooltip: 'Voice assistant',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: 'Dashboard',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.rule_folder_outlined),
-            selectedIcon: Icon(Icons.rule_folder),
-            label: 'Rules',
-          ),
-        ],
+        ),
+        child: GlassNavBar(
+          selectedIndex: _index,
+          onSelected: (i) {
+            if (i == 2) {
+              context.push(Routes.voiceAssistant);
+            } else if (i != _index) {
+              context.go(_tabs[i]);
+            }
+          },
+          items: const [
+            GlassNavItem(icon: Icons.chat_bubble_rounded, label: 'Chat'),
+            GlassNavItem(icon: Icons.calendar_month_rounded, label: 'Calendar'),
+            GlassNavItem(icon: Icons.mic_rounded, label: 'Voice assistant', prominent: true),
+            GlassNavItem(icon: Icons.dashboard_rounded, label: 'Dashboard'),
+            GlassNavItem(icon: Icons.rule_folder_rounded, label: 'Rules'),
+          ],
+        ),
       ),
     );
   }

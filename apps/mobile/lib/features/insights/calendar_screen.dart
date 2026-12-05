@@ -7,6 +7,8 @@ import '../../shared/widgets/state_views.dart';
 import '../mail/mail_providers.dart';
 import 'calendar_event_sheets.dart';
 import 'insights_providers.dart';
+import '../../core/theme/app_theme.dart';
+import '../../shared/widgets/glass.dart';
 
 typedef _RangeKey = ({String mailboxId, DateTime from, DateTime to});
 
@@ -98,261 +100,409 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (changed == true) ref.invalidate(_calendarRangeProvider);
   }
 
+  Future<void> _addEvent(String mailboxId) async {
+    final created = await showEventForm(
+      context,
+      mailboxId: mailboxId,
+      initialDay: _view == CalendarView.upcoming ? null : _selected,
+    );
+    if (created == true) ref.invalidate(_calendarRangeProvider);
+  }
+
+  /// The glass card at the top: view switch, title, day strip and "New event".
+  Widget _card(String mailboxId, List<CalendarEvent> events) => _CalendarCard(
+    view: _view,
+    selected: _selected,
+    title: _view == CalendarView.month ? DateFormat('MMMM').format(_selected) : _title(),
+    events: events,
+    onView: (view) => setState(() => _view = view),
+    onSelect: (day) => setState(() => _selected = day),
+    onShift: _shift,
+    onToday: () => setState(() => _selected = _dateOnly(DateTime.now())),
+    onAdd: () => _addEvent(mailboxId),
+  );
+
   @override
   Widget build(BuildContext context) {
     final mailbox = ref.watch(selectedMailboxProvider);
     final key = mailbox == null ? null : _range(mailbox.id);
     final editable = mailbox?.provider == 'GOOGLE';
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Calendar'),
-        actions: [
-          IconButton(
-            tooltip: 'Today',
-            icon: const Icon(Icons.today_outlined),
-            onPressed: () => setState(() => _selected = _dateOnly(DateTime.now())),
-          ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(52),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: SegmentedButton<CalendarView>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: CalendarView.month, label: Text('Month')),
-                ButtonSegment(value: CalendarView.week, label: Text('Week')),
-                ButtonSegment(value: CalendarView.day, label: Text('Day')),
-                ButtonSegment(value: CalendarView.upcoming, label: Text('Upcoming')),
-              ],
-              selected: {_view},
-              onSelectionChanged: (s) => setState(() => _view = s.first),
-            ),
-          ),
-        ),
-      ),
-      floatingActionButton: mailbox == null
-          ? null
-          : FloatingActionButton(
-              tooltip: 'Add event',
-              onPressed: () async {
-                final created = await showEventForm(
-                  context,
-                  mailboxId: mailbox.id,
-                  initialDay: _view == CalendarView.upcoming ? null : _selected,
-                );
-                if (created == true) ref.invalidate(_calendarRangeProvider);
-              },
-              child: const Icon(Icons.add),
-            ),
+      appBar: AppBar(title: const Text('Calendar')),
       body: key == null
           ? const EmptyView(icon: Icons.calendar_month_outlined, title: 'Connect a mailbox to see your calendar')
-          : Column(
-              children: [
-                if (_view != CalendarView.upcoming)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Row(
-                      children: [
-                        IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => _shift(-1)),
-                        Expanded(
-                          child: Text(
-                            _title(),
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => _shift(1)),
-                      ],
+          : ref
+                .watch(_calendarRangeProvider(key))
+                .when(
+                  skipLoadingOnReload: true,
+                  loading: () => _status(
+                    mailbox!.id,
+                    const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(child: CircularProgressIndicator()),
                     ),
                   ),
-                Expanded(
-                  child: ref
-                      .watch(_calendarRangeProvider(key))
-                      .when(
-                        skipLoadingOnReload: true,
-                        loading: () => const Center(child: CircularProgressIndicator()),
-                        error: (e, _) =>
-                            ErrorView(error: e, onRetry: () => ref.invalidate(_calendarRangeProvider(key))),
-                        data: (result) {
-                          if (result.serviceDisabled) {
-                            return const EmptyView(
-                              icon: Icons.event_busy_outlined,
-                              title: 'Calendar isn\'t enabled',
-                              message: 'The calendar service is turned off for this mailbox\'s Google project.',
-                            );
-                          }
-                          if (result.needsReconnect) {
-                            return const EmptyView(
-                              icon: Icons.link_off,
-                              title: 'Calendar access needed',
-                              message:
-                                  'Grant calendar access by reconnecting this mailbox on the Mail Monkey website. '
-                                  'Reconnecting from the app isn\'t supported yet.',
-                            );
-                          }
-                          void open(CalendarEvent e) => _openEvent(mailbox!.id, editable, e, key);
-                          return RefreshIndicator(
-                            onRefresh: () => ref.refresh(_calendarRangeProvider(key).future),
-                            child: switch (_view) {
-                              CalendarView.month => _MonthView(
-                                month: _selected,
-                                selected: _selected,
-                                events: result.events,
-                                onSelect: (d) => setState(() => _selected = d),
-                                onOpen: open,
-                              ),
-                              CalendarView.week => _DayList(
-                                days: [for (var i = 0; i < 7; i++) _weekStart(_selected).add(Duration(days: i))],
-                                events: result.events,
-                                onOpen: open,
-                                showEmptyDays: true,
-                              ),
-                              CalendarView.day => _DayList(
-                                days: [_selected],
-                                events: result.events,
-                                onOpen: open,
-                                showEmptyDays: true,
-                              ),
-                              CalendarView.upcoming => _DayList(
-                                days: [for (var i = 0; i < 30; i++) key.from.add(Duration(days: i))],
-                                events: result.events,
-                                onOpen: open,
-                                showEmptyDays: false,
-                                emptyMessage: result.calendarError ?? 'No upcoming events',
-                              ),
-                            },
-                          );
-                        },
-                      ),
+                  error: (e, _) => _status(
+                    mailbox!.id,
+                    ErrorView(error: e, onRetry: () => ref.invalidate(_calendarRangeProvider(key))),
+                  ),
+                  data: (result) {
+                    if (result.serviceDisabled) {
+                      return const EmptyView(
+                        icon: Icons.event_busy_outlined,
+                        title: 'Calendar isn\'t enabled',
+                        message: 'The calendar service is turned off for this mailbox\'s Google project.',
+                      );
+                    }
+                    if (result.needsReconnect) {
+                      return const EmptyView(
+                        icon: Icons.link_off,
+                        title: 'Calendar access needed',
+                        message:
+                            'Grant calendar access by reconnecting this mailbox on the Mail Monkey website. '
+                            'Reconnecting from the app isn\'t supported yet.',
+                      );
+                    }
+                    void open(CalendarEvent e) => _openEvent(mailbox!.id, editable, e, key);
+                    final card = _card(mailbox!.id, result.events);
+                    return RefreshIndicator(
+                      onRefresh: () => ref.refresh(_calendarRangeProvider(key).future),
+                      child: switch (_view) {
+                        CalendarView.month => _DayList(
+                          header: card,
+                          days: [_selected],
+                          events: result.events,
+                          onOpen: open,
+                          showEmptyDays: true,
+                        ),
+                        CalendarView.week => _DayList(
+                          header: card,
+                          days: [for (var i = 0; i < 7; i++) _weekStart(_selected).add(Duration(days: i))],
+                          events: result.events,
+                          onOpen: open,
+                          showEmptyDays: true,
+                        ),
+                        CalendarView.day => _DayList(
+                          header: card,
+                          days: [_selected],
+                          events: result.events,
+                          onOpen: open,
+                          showEmptyDays: true,
+                        ),
+                        CalendarView.upcoming => _DayList(
+                          header: card,
+                          days: [for (var i = 0; i < 30; i++) key.from.add(Duration(days: i))],
+                          events: result.events,
+                          onOpen: open,
+                          showEmptyDays: false,
+                          emptyMessage: result.calendarError ?? 'No upcoming events',
+                        ),
+                      },
+                    );
+                  },
                 ),
-              ],
-            ),
     );
   }
+
+  /// The card with a loading or error state under it.
+  Widget _status(String mailboxId, Widget child) => ListView(children: [_card(mailboxId, const []), child]);
 }
 
-class _MonthView extends StatelessWidget {
-  const _MonthView({
-    required this.month,
+class _CalendarCard extends StatelessWidget {
+  const _CalendarCard({
+    required this.view,
     required this.selected,
+    required this.title,
     required this.events,
+    required this.onView,
     required this.onSelect,
-    required this.onOpen,
+    required this.onShift,
+    required this.onToday,
+    required this.onAdd,
   });
 
-  final DateTime month;
+  final CalendarView view;
   final DateTime selected;
+  final String title;
   final List<CalendarEvent> events;
+  final ValueChanged<CalendarView> onView;
   final ValueChanged<DateTime> onSelect;
-  final ValueChanged<CalendarEvent> onOpen;
+  final ValueChanged<int> onShift;
+  final VoidCallback onToday;
+  final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final first = _weekStart(DateTime(month.year, month.month));
-    final today = _dateOnly(DateTime.now());
-    final dayEvents = eventsOnDay(events, selected);
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 96),
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            children: [
-              for (final d in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
-                Expanded(
-                  child: Center(child: Text(d, style: theme.textTheme.labelSmall)),
+    final dated = view != CalendarView.upcoming;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: GlassSurface(
+        radius: 28,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+                  child: Row(
+                    children: [
+                      Expanded(child: _viewSwitch(theme)),
+                      const SizedBox(width: 4),
+                      IconButton(tooltip: 'Today', icon: const Icon(Icons.today_outlined), onPressed: onToday),
+                    ],
+                  ),
                 ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 4),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: GridView.count(
-            crossAxisCount: 7,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: 1,
-            children: [
-              for (var i = 0; i < 42; i++)
-                Builder(
-                  builder: (context) {
-                    final day = first.add(Duration(days: i));
-                    final inMonth = day.month == month.month;
-                    final isSelected = day == selected;
-                    final isToday = day == today;
-                    final count = eventsOnDay(events, day).length;
-                    return InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => onSelect(day),
-                      child: Container(
-                        margin: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: isSelected ? theme.colorScheme.primary : null,
-                          border: isToday && !isSelected ? Border.all(color: theme.colorScheme.primary) : null,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              '${day.day}',
-                              style: TextStyle(
-                                color: isSelected
-                                    ? theme.colorScheme.onPrimary
-                                    : inMonth
-                                    ? null
-                                    : theme.colorScheme.outline,
-                                fontWeight: isToday ? FontWeight.bold : null,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 8, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        // Shrinks rather than cuts off long ranges.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                title,
+                                style: theme.textTheme.headlineMedium?.copyWith(
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.8,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 2),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                for (var j = 0; j < count.clamp(0, 3); j++)
-                                  Container(
-                                    width: 4,
-                                    height: 4,
-                                    margin: const EdgeInsets.symmetric(horizontal: 1),
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.primary,
-                                    ),
-                                  ),
+                              if (view == CalendarView.month) ...[
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${selected.year}',
+                                  style: theme.textTheme.titleMedium?.copyWith(color: Brand.inkMuted),
+                                ),
                               ],
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    );
-                  },
+                      if (dated) ...[
+                        IconButton(
+                          tooltip: 'Previous',
+                          icon: const Icon(Icons.chevron_left),
+                          onPressed: () => onShift(-1),
+                        ),
+                        IconButton(tooltip: 'Next', icon: const Icon(Icons.chevron_right), onPressed: () => onShift(1)),
+                      ],
+                    ],
+                  ),
                 ),
-            ],
+                if (dated)
+                  _DayStrip(
+                    key: ValueKey((selected.year, selected.month)),
+                    selected: selected,
+                    events: events,
+                    onSelect: onSelect,
+                  ),
+                const Padding(padding: EdgeInsets.fromLTRB(20, 14, 20, 10), child: Divider()),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                      onPressed: onAdd,
+                      icon: const Icon(Icons.add, size: 20),
+                      label: const Text('New event'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const Divider(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-          child: Text(
-            DateFormat('EEEE, d MMMM').format(selected),
-            style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
+      ),
+    );
+  }
+
+  Widget _viewSwitch(ThemeData theme) => Container(
+    padding: const EdgeInsets.all(4),
+    decoration: BoxDecoration(color: const Color(0x1F007EA1), borderRadius: BorderRadius.circular(22)),
+    child: Row(
+      children: [
+        for (final (value, label) in const [
+          (CalendarView.month, 'Month'),
+          (CalendarView.week, 'Week'),
+          (CalendarView.day, 'Day'),
+          (CalendarView.upcoming, 'Upcoming'),
+        ])
+          Expanded(
+            // "Upcoming" is the long one.
+            flex: value == CalendarView.upcoming ? 4 : 3,
+            child: Semantics(
+              button: true,
+              selected: view == value,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onView(value),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: view == value ? Colors.white : const Color(0x00FFFFFF),
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: [
+                      if (view == value) const BoxShadow(color: Color(0x29007EA1), blurRadius: 8, offset: Offset(0, 2)),
+                    ],
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontSize: 13,
+                        color: view == value ? Brand.ink : Brand.inkMuted,
+                        fontWeight: view == value ? FontWeight.w700 : FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
-        ),
-        if (dayEvents.isEmpty)
-          const Padding(padding: EdgeInsets.all(16), child: Text('No events'))
-        else
-          for (final e in dayEvents) EventTile(event: e, onTap: () => onOpen(e)),
       ],
+    ),
+  );
+}
+
+/// The days of the selected month in one sideways-scrolling row.
+class _DayStrip extends StatefulWidget {
+  const _DayStrip({super.key, required this.selected, required this.events, required this.onSelect});
+
+  final DateTime selected;
+  final List<CalendarEvent> events;
+  final ValueChanged<DateTime> onSelect;
+
+  @override
+  State<_DayStrip> createState() => _DayStripState();
+}
+
+class _DayStripState extends State<_DayStrip> {
+  static const _itemWidth = 46.0;
+
+  /// Keeps a few earlier days in view to the left of the chosen one.
+  double get _offset => ((widget.selected.day - 4) * _itemWidth).clamp(0, double.infinity).toDouble();
+
+  late final _scroll = ScrollController(initialScrollOffset: _offset);
+
+  @override
+  void didUpdateWidget(_DayStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected && _scroll.hasClients) {
+      _scroll.animateTo(
+        _offset.clamp(0, _scroll.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final month = widget.selected;
+    final today = _dateOnly(DateTime.now());
+    return SizedBox(
+      height: 78,
+      child: ListView.builder(
+        controller: _scroll,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        itemExtent: _itemWidth,
+        itemCount: DateTime(month.year, month.month + 1, 0).day,
+        itemBuilder: (context, i) {
+          final day = DateTime(month.year, month.month, i + 1);
+          final isSelected = day == month;
+          final isToday = day == today;
+          final hasEvents = eventsOnDay(widget.events, day).isNotEmpty;
+          return Semantics(
+            button: true,
+            selected: isSelected,
+            label: DateFormat('EEEE, d MMMM').format(day),
+            excludeSemantics: true,
+            onTap: () => widget.onSelect(day),
+            child: InkResponse(
+              onTap: () => widget.onSelect(day),
+              radius: 24,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    DateFormat('E').format(day).substring(0, 1),
+                    style: theme.textTheme.labelSmall?.copyWith(color: Brand.inkMuted, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: isSelected
+                          ? const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Brand.sky, Brand.deep],
+                            )
+                          : null,
+                      border: isToday && !isSelected ? Border.all(color: Brand.vivid, width: 1.5) : null,
+                      boxShadow: [
+                        if (isSelected) const BoxShadow(color: Color(0x59007EA1), blurRadius: 10, offset: Offset(0, 4)),
+                      ],
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Text(
+                          '${day.day}',
+                          style: theme.textTheme.titleSmall?.copyWith(color: isSelected ? Colors.white : Brand.ink),
+                        ),
+                        if (hasEvents)
+                          Positioned(
+                            bottom: 4,
+                            child: Container(
+                              width: 4,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isSelected ? Colors.white : Brand.vivid,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
 
 class _DayList extends StatelessWidget {
   const _DayList({
+    required this.header,
     required this.days,
     required this.events,
     required this.onOpen,
@@ -360,6 +510,8 @@ class _DayList extends StatelessWidget {
     this.emptyMessage,
   });
 
+  /// Scrolls with the list, above the days.
+  final Widget header;
   final List<DateTime> days;
   final List<CalendarEvent> events;
   final ValueChanged<CalendarEvent> onOpen;
@@ -376,9 +528,11 @@ class _DayList extends StatelessWidget {
     if (sections.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         children: [
+          header,
           SizedBox(
-            height: 360,
+            height: 300,
             child: EmptyView(icon: Icons.event_available_outlined, title: emptyMessage ?? 'No events'),
           ),
         ],
@@ -386,14 +540,15 @@ class _DayList extends StatelessWidget {
     }
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 96),
+      padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
       children: [
+        header,
         for (final s in sections) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Text(
               '${DateFormat('EEEE, d MMMM').format(s.day)}${s.day == today ? ' · Today' : ''}',
-              style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
+              style: theme.textTheme.titleSmall?.copyWith(color: Brand.ink, fontWeight: FontWeight.w700),
             ),
           ),
           if (s.events.isEmpty)
@@ -402,7 +557,10 @@ class _DayList extends StatelessWidget {
               child: Text('No events', style: theme.textTheme.bodySmall),
             )
           else
-            for (final e in s.events) EventTile(event: e, onTap: () => onOpen(e)),
+            for (final e in s.events)
+              GlassTile(
+                child: EventTile(event: e, onTap: () => onOpen(e)),
+              ),
         ],
       ],
     );

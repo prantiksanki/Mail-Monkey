@@ -160,7 +160,9 @@ class _EmailDraftCardState extends ConsumerState<EmailDraftCard> {
             const SizedBox(height: 10),
             Row(
               children: [
-                Expanded(child: OutlinedButton(onPressed: widget.onCancel, child: const Text('Cancel'))),
+                Expanded(
+                  child: OutlinedButton(onPressed: widget.onCancel, child: const Text('Cancel')),
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton.icon(

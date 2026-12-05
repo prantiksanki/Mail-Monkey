@@ -25,24 +25,12 @@ class ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              isOffline ? Icons.cloud_off_outlined : Icons.error_outline,
-              size: 48,
-              color: theme.colorScheme.error,
-            ),
+            Icon(isOffline ? Icons.cloud_off_outlined : Icons.error_outline, size: 48, color: theme.colorScheme.error),
             const SizedBox(height: 16),
-            Text(
-              errorMessage(error),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge,
-            ),
+            Text(errorMessage(error), textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
             if (onRetry != null) ...[
               const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Try again'),
-              ),
+              OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Try again')),
             ],
           ],
         ),
@@ -53,13 +41,7 @@ class ErrorView extends StatelessWidget {
 
 /// Centered empty-state message.
 class EmptyView extends StatelessWidget {
-  const EmptyView({
-    super.key,
-    required this.icon,
-    required this.title,
-    this.message,
-    this.action,
-  });
+  const EmptyView({super.key, required this.icon, required this.title, this.message, this.action});
 
   final IconData icon;
   final String title;
@@ -75,7 +57,18 @@ class EmptyView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 56, color: theme.colorScheme.outline),
+            // A glass bead holding the icon.
+            Container(
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xB3FFFFFF),
+                border: Border.all(color: Colors.white, width: 1.5),
+                boxShadow: const [BoxShadow(color: Color(0x29007EA1), blurRadius: 18, offset: Offset(0, 6))],
+              ),
+              child: Icon(icon, size: 44, color: theme.colorScheme.primary),
+            ),
             const SizedBox(height: 16),
             Text(title, style: theme.textTheme.titleMedium),
             if (message != null) ...[
@@ -83,9 +76,7 @@ class EmptyView extends StatelessWidget {
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
             if (action != null) ...[const SizedBox(height: 16), action!],
@@ -101,10 +92,7 @@ void showMessage(BuildContext context, String message, {bool error = false}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   messenger?.hideCurrentSnackBar();
   messenger?.showSnackBar(
-    SnackBar(
-      content: Text(message),
-      backgroundColor: error ? Theme.of(context).colorScheme.error : null,
-    ),
+    SnackBar(content: Text(message), backgroundColor: error ? Theme.of(context).colorScheme.error : null),
   );
 }
 
@@ -122,10 +110,7 @@ Future<bool> confirmAction(
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
-        ),
+        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
         FilledButton(
           style: destructive
               ? FilledButton.styleFrom(

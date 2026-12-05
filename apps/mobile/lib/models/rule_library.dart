@@ -17,6 +17,7 @@ class LibraryRule {
     required this.senders,
     this.sendersLabel,
     this.sendersHelp,
+    this.ruleId,
   });
 
   final String id;
@@ -36,6 +37,9 @@ class LibraryRule {
   final String? sendersLabel;
   final String? sendersHelp;
 
+  /// The mailbox rule behind this entry; null until first switched on.
+  final String? ruleId;
+
   bool get needsSenders => sendersLabel != null;
 
   factory LibraryRule.fromJson(JsonMap json) {
@@ -53,6 +57,7 @@ class LibraryRule {
       whenDisabled: readString(json, 'whenDisabled'),
       enabled: readBool(json, 'enabled'),
       senders: readStringList(json, 'senders'),
+      ruleId: readStringOrNull(json, 'ruleId'),
       sendersLabel: readStringOrNull(needs, 'label'),
       sendersHelp: readStringOrNull(needs, 'help'),
     );

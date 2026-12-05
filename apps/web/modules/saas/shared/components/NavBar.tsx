@@ -113,6 +113,7 @@ function TopNavItem({
 	return (
 		<button
 			type="button"
+			data-top-nav
 			onClick={onClick}
 			title={collapsed ? label : undefined}
 			className={cn(
@@ -212,6 +213,147 @@ function SubNavItem({
 	);
 }
 
+/** Maps a route to the sidebar section it belongs to. */
+function sectionForPath(pathname: string): string | null {
+	if (
+		pathname.startsWith("/app/mailboxes") ||
+		pathname.startsWith("/app/bookings")
+	) {
+		return "mail";
+	}
+	if (pathname.startsWith("/app/calendar")) {
+		return "calendar";
+	}
+	if (pathname.startsWith("/app/rules/assistant")) {
+		return "ai";
+	}
+	if (
+		pathname.startsWith("/app/rules") ||
+		pathname.startsWith("/app/activity")
+	) {
+		return "rules";
+	}
+	if (pathname.startsWith("/app/settings/my-page")) {
+		return "my-page";
+	}
+	if (
+		pathname.startsWith("/app/settings") ||
+		pathname.startsWith("/app/admin")
+	) {
+		return "settings";
+	}
+	return null;
+}
+
+interface BottomNavItem {
+	key: string;
+	label: string;
+	icon: React.ElementType;
+	href: string;
+	isActive: boolean;
+}
+
+/**
+ * Mobile-only floating tab bar. The active tab lifts into a circle that sits
+ * in a notch cut out of the bar. Sub-options of the active section live in the
+ * slide-out drawer (opened from the top bar).
+ */
+function BottomNav({
+	items,
+	onNavigate,
+}: {
+	items: BottomNavItem[];
+	onNavigate: () => void;
+}) {
+	const router = useRouter();
+	const count = items.length;
+	const activeIndex = items.findIndex((item) => item.isActive);
+	const ActiveIcon = activeIndex >= 0 ? items[activeIndex].icon : null;
+
+	// Bar minus a disc centred on the top edge above the active tab. The disc
+	// layer is one tab wide, so its percentage position lands exactly on the
+	// active slot and can be transitioned as the active tab changes.
+	// Notch disc (radius 34) and button (radius 28) share a centre, leaving an
+	// even 6px gap; the centre sits just inside the bar's top edge.
+	const NOTCH = 68;
+	const NOTCH_CENTER_Y = 6;
+	const discPosition =
+		count > 1 && activeIndex >= 0
+			? `${(activeIndex / (count - 1)) * 100}% ${NOTCH_CENTER_Y - NOTCH / 2}px`
+			: "-200% 0";
+	const mask = {
+		maskImage: `linear-gradient(#000 0 0), radial-gradient(circle at 50% ${NOTCH / 2}px, #000 ${NOTCH / 2 - 1}px, transparent ${NOTCH / 2}px)`,
+		maskSize: `100% 100%, ${100 / count}% ${NOTCH}px`,
+		maskPosition: `0 0, ${discPosition}`,
+		maskRepeat: "no-repeat",
+		maskComposite: "exclude",
+		WebkitMaskImage: `linear-gradient(#000 0 0), radial-gradient(circle at 50% ${NOTCH / 2}px, #000 ${NOTCH / 2 - 1}px, transparent ${NOTCH / 2}px)`,
+		WebkitMaskSize: `100% 100%, ${100 / count}% ${NOTCH}px`,
+		WebkitMaskPosition: `0 0, ${discPosition}`,
+		WebkitMaskRepeat: "no-repeat",
+		WebkitMaskComposite: "xor",
+	} as React.CSSProperties;
+
+	return (
+		<nav
+			aria-label="Main"
+			className="fixed inset-x-0 bottom-0 z-50 px-3 pb-2 md:hidden"
+		>
+			<div className="relative h-16">
+				<div
+					aria-hidden
+					className="absolute inset-0 rounded-3xl bg-linear-to-r from-primary to-primary-deep shadow-lg transition-[mask-position,-webkit-mask-position] duration-300"
+					style={mask}
+				/>
+				{ActiveIcon && (
+					<div
+						aria-hidden
+						className="pointer-events-none absolute flex size-14 items-center justify-center rounded-full bg-primary text-white transition-[left] duration-300"
+						style={{
+							top: NOTCH_CENTER_Y - 28,
+							left: `calc(${((activeIndex + 0.5) / count) * 100}% - 1.75rem)`,
+						}}
+					>
+						<ActiveIcon className="size-6" />
+					</div>
+				)}
+				<ul
+					className="relative grid h-full items-center"
+					style={{
+						gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`,
+					}}
+				>
+					{items.map((item) => {
+						const Icon = item.icon;
+						return (
+							<li key={item.key} className="flex justify-center">
+								<button
+									type="button"
+									aria-label={item.label}
+									aria-current={
+										item.isActive ? "page" : undefined
+									}
+									title={item.label}
+									onClick={() => {
+										router.push(item.href);
+										onNavigate();
+									}}
+									className={cn(
+										"flex size-11 items-center justify-center rounded-full text-white/80 transition-colors hover:text-white",
+										item.isActive && "opacity-0",
+									)}
+								>
+									<Icon className="size-5" />
+								</button>
+							</li>
+						);
+					})}
+				</ul>
+			</div>
+		</nav>
+	);
+}
+
 function NewBadge() {
 	return (
 		<span className="ml-auto shrink-0 rounded-full bg-(--sidebar-badge-bg) px-1.5 py-0.5 text-[10px] font-semibold text-(--sidebar-badge-text)">
@@ -249,37 +391,14 @@ export function NavBar() {
 	});
 	const isCreatorProfileEnabled = creatorProfileData?.enabled ?? false;
 
-	// Which top-level section is expanded
-	const [openSection, setOpenSection] = useState<string | null>(() => {
-		if (
-			pathname.startsWith("/app/mailboxes") ||
-			pathname.startsWith("/app/bookings")
-		) {
-			return "mail";
-		}
-		if (pathname.startsWith("/app/calendar")) {
-			return "calendar";
-		}
-		if (
-			pathname.startsWith("/app/rules") ||
-			pathname.startsWith("/app/activity")
-		) {
-			return "rules";
-		}
-		if (pathname.startsWith("/app/rules/assistant")) {
-			return "ai";
-		}
-		if (pathname.startsWith("/app/settings/my-page")) {
-			return "my-page";
-		}
-		if (
-			pathname.startsWith("/app/settings") ||
-			pathname.startsWith("/app/admin")
-		) {
-			return "settings";
-		}
-		return null;
-	});
+	// Which top-level section is expanded. Follows the current route so only
+	// the active section's sub-options are ever visible.
+	const [openSection, setOpenSection] = useState<string | null>(() =>
+		sectionForPath(pathname),
+	);
+	useEffect(() => {
+		setOpenSection(sectionForPath(pathname));
+	}, [pathname]);
 
 	const toggleSection = (key: string) => {
 		setOpenSection((prev) => (prev === key ? null : key));
@@ -550,6 +669,81 @@ export function NavBar() {
 		},
 	];
 
+	const bottomNavItems: BottomNavItem[] = [
+		{
+			key: "dashboard",
+			label: t("app.menu.dashboard"),
+			icon: LayoutDashboardIcon,
+			href: basePath,
+			isActive: isDashboard,
+		},
+		{
+			key: "mail",
+			label: "Mail",
+			icon: MailIcon,
+			href: "/app/mailboxes",
+			isActive: isMail || isBookings,
+		},
+		{
+			key: "calendar",
+			label: t("app.menu.calendar"),
+			icon: CalendarDaysIcon,
+			href: "/app/calendar",
+			isActive: isCalendar,
+		},
+		...(webConfig.ui.showBills
+			? [
+					{
+						key: "bills",
+						label: t("app.menu.payments"),
+						icon: CreditCardIcon,
+						href: "/app/payment-tracking",
+						isActive: isPaymentTracking,
+					},
+				]
+			: []),
+		{
+			key: "rules",
+			label: t("app.menu.rules"),
+			icon: ListFilterIcon,
+			href: "/app/rules",
+			isActive: isRules || isActivity,
+		},
+		{
+			key: "ai",
+			label: t("app.menu.aiAssistant"),
+			icon: SparklesIcon,
+			href: "/app/rules/assistant",
+			isActive: isAI,
+		},
+		...(accountType && accountType !== "STANDARD"
+			? [
+					{
+						key: "my-page",
+						label: "My Page",
+						icon: UserIcon,
+						href: "/app/settings/my-page/profile",
+						isActive: isMyPage,
+					},
+				]
+			: []),
+		{
+			key: "settings",
+			label: "Settings",
+			icon: SettingsIcon,
+			href: settingsItems[0]?.href ?? "/app/settings/general",
+			isActive: isSettings,
+		},
+	];
+
+	// In the mobile drawer the main sections live in the bottom bar, so the
+	// drawer shows only the active section's sub-options.
+	const hasSubOptions =
+		openSection === "mail" ||
+		openSection === "rules" ||
+		openSection === "my-page" ||
+		openSection === "settings";
+
 	const sidebarContent = (
 		<div className="flex flex-col h-full">
 			{/* Logo */}
@@ -595,10 +789,19 @@ export function NavBar() {
 				className={cn(
 					"flex-1 overflow-y-auto no-scrollbar px-2 pb-4",
 					effectiveCollapsed ? "space-y-2.5" : "space-y-0.5",
+					isMobileOpen && "max-md:**:data-top-nav:hidden",
 				)}
 			>
+				{isMobileOpen && !hasSubOptions && (
+					<p className="px-3 py-4 text-sm text-(--sidebar-text-muted) md:hidden">
+						No sub-options here.
+					</p>
+				)}
+
 				{/* Notifications */}
-				<NotificationBell collapsed={effectiveCollapsed} />
+				<div data-top-nav>
+					<NotificationBell collapsed={effectiveCollapsed} />
+				</div>
 
 				{/* 1. Dashboard */}
 				<TopNavItem
@@ -1057,12 +1260,17 @@ export function NavBar() {
 						: "w-(--sidebar-width)",
 					"md:translate-x-0",
 					isMobileOpen
-						? "translate-x-0 top-14"
+						? "translate-x-0 top-14 max-md:bottom-18"
 						: "-translate-x-full md:translate-x-0",
 				)}
 			>
 				{sidebarContent}
 			</aside>
+
+			<BottomNav
+				items={bottomNavItems}
+				onNavigate={() => setIsMobileOpen(false)}
+			/>
 		</>
 	);
 }

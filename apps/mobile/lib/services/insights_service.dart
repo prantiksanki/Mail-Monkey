@@ -12,8 +12,14 @@ class InsightsService {
 
   String _mb(String id) => '/mailboxes/${Uri.encodeComponent(id)}';
 
-  Future<DashboardSummary> dashboard(String mailboxId) async =>
-      DashboardSummary.fromJson(asMap(await _api.get('${_mb(mailboxId)}/dashboard/summary')));
+  Future<DashboardSummary> dashboard(String mailboxId) async => DashboardSummary.fromJson(
+    asMap(
+      await _api.get(
+        '${_mb(mailboxId)}/dashboard/summary',
+        query: {'tzOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes},
+      ),
+    ),
+  );
 
   Future<MailboxStats> stats(String mailboxId) async =>
       MailboxStats.fromJson(asMap(await _api.get('${_mb(mailboxId)}/stats')));
@@ -26,9 +32,7 @@ class InsightsService {
   ).map(VolumePoint.fromJson).toList();
 
   Future<List<({String sender, int count})>> topSenders({int limit = 10}) async => [
-    for (final s in asMapList(
-      asMap(await _api.get('/analytics/top-senders', query: {'limit': limit}))['senders'],
-    ))
+    for (final s in asMapList(asMap(await _api.get('/analytics/top-senders', query: {'limit': limit}))['senders']))
       (sender: readString(s, 'sender'), count: readInt(s, 'count')),
   ];
 
@@ -47,20 +51,15 @@ class InsightsService {
         query: {'limit': limit, 'offset': offset, 'ruleId': ruleId, 'status': status, 'search': search},
       ),
     );
-    return (
-      logs: asMapList(data['logs']).map(ExecutionLog.fromJson).toList(),
-      total: readInt(data, 'total'),
-    );
+    return (logs: asMapList(data['logs']).map(ExecutionLog.fromJson).toList(), total: readInt(data, 'total'));
   }
 
   // --- Notifications ---
 
-  Future<List<AppNotification>> notifications() async => asMapList(
-    asMap(await _api.get('/notifications'))['notifications'],
-  ).map(AppNotification.fromJson).toList();
+  Future<List<AppNotification>> notifications() async =>
+      asMapList(asMap(await _api.get('/notifications'))['notifications']).map(AppNotification.fromJson).toList();
 
-  Future<void> markNotificationRead(String id) =>
-      _api.post('/notifications/mark-read', body: {'id': id});
+  Future<void> markNotificationRead(String id) => _api.post('/notifications/mark-read', body: {'id': id});
 
   // --- Calendar ---
 
@@ -69,10 +68,7 @@ class InsightsService {
         asMap(
           await _api.get(
             '${_mb(mailboxId)}/calendar/events',
-            query: {
-              'timeMin': from?.toUtc().toIso8601String(),
-              'timeMax': to?.toUtc().toIso8601String(),
-            },
+            query: {'timeMin': from?.toUtc().toIso8601String(), 'timeMax': to?.toUtc().toIso8601String()},
           ),
         ),
       );
@@ -158,16 +154,12 @@ class InsightsService {
   Future<BackgroundRun?> classificationStatus(String mailboxId) async =>
       BackgroundRun.fromJsonOrNull(asMap(await _api.get('${_mb(mailboxId)}/classification'))['run']);
 
-  Future<BackgroundRun?> startClassification(String mailboxId) async => BackgroundRun.fromJsonOrNull(
-    asMap(await _api.post('${_mb(mailboxId)}/classification/start'))['run'],
-  );
+  Future<BackgroundRun?> startClassification(String mailboxId) async =>
+      BackgroundRun.fromJsonOrNull(asMap(await _api.post('${_mb(mailboxId)}/classification/start'))['run']);
 
-  Future<BackgroundRun?> advanceClassification(String mailboxId, String runId) async =>
-      BackgroundRun.fromJsonOrNull(
-        asMap(
-          await _api.post('${_mb(mailboxId)}/classification/${Uri.encodeComponent(runId)}/advance'),
-        )['run'],
-      );
+  Future<BackgroundRun?> advanceClassification(String mailboxId, String runId) async => BackgroundRun.fromJsonOrNull(
+    asMap(await _api.post('${_mb(mailboxId)}/classification/${Uri.encodeComponent(runId)}/advance'))['run'],
+  );
 
   // --- Mailbox watch (real-time push) ---
 

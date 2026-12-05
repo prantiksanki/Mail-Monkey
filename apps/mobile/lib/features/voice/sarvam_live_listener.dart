@@ -13,24 +13,15 @@ import '../../core/config/env.dart';
 /// and sends the words back while the user is still speaking. The Sarvam
 /// key stays on the server; a one-use ticket authorizes the stream.
 class SarvamLiveListener {
-  SarvamLiveListener({
-    required this.recorder,
-    required this.onChanged,
-    required this.onSpeech,
-    required this.onUtteranceEnd,
-    required this.onEnded,
-  });
+  SarvamLiveListener({required this.recorder, required this.onChanged, required this.onLevel, required this.onEnded});
 
   final AudioRecorder recorder;
 
   /// The transcript so far: finished utterances plus the one in progress.
   final void Function(String text) onChanged;
 
-  /// The user is (still) speaking.
-  final void Function() onSpeech;
-
-  /// An utterance was finalized — the user paused.
-  final void Function() onUtteranceEnd;
+  /// How loud the microphone is right now, 0 to 1.
+  final void Function(double level) onLevel;
 
   /// The server ended the session on its own (time limit, error, dropped
   /// connection). [message] is set when the user should be told why.
@@ -48,12 +39,14 @@ class SarvamLiveListener {
   bool _closing = false;
   String? _endMessage;
 
-  /// Relay URL: the API host over ws(s), or VOICE_STREAM_URL (dart-define)
-  /// for local development, where the relay runs on its own port.
+  /// Relay URL: the API host over ws(s). In local development the relay runs
+  /// on its own port (`pnpm dev:voice`, 3001). VOICE_STREAM_URL (dart-define)
+  /// overrides both.
   static Uri streamUri(String ticket) {
     const override = String.fromEnvironment('VOICE_STREAM_URL');
     final base = Uri.parse(override.isNotEmpty ? override : Env.apiBaseUrl);
     return base.replace(
+      port: override.isEmpty && base.host == 'localhost' ? 3001 : null,
       scheme: base.scheme == 'https' || base.scheme == 'wss' ? 'wss' : 'ws',
       path: '/voice-stream',
       queryParameters: {'ticket': ticket},
@@ -117,8 +110,22 @@ class SarvamLiveListener {
 
   void _onAudio(Uint8List bytes) {
     if (_closing) return;
+    onLevel(_loudness(bytes));
     _pending.add(bytes);
     if (_pending.length >= _chunkBytes) _flush();
+  }
+
+  /// Loudness of a chunk of 16-bit mono PCM, scaled so speech fills 0 to 1.
+  static double _loudness(Uint8List bytes) {
+    final data = ByteData.sublistView(bytes);
+    final samples = bytes.length ~/ 2;
+    if (samples == 0) return 0;
+    var sum = 0.0;
+    for (var i = 0; i < samples; i++) {
+      final v = data.getInt16(i * 2, Endian.little) / 32768;
+      sum += v * v;
+    }
+    return math.min(1, math.sqrt(math.sqrt(sum / samples) * 6));
   }
 
   void _flush() {
@@ -149,15 +156,11 @@ class SarvamLiveListener {
     switch (m['event']) {
       case 'partial':
         _partials[idx] = words;
-        onSpeech();
         onChanged(text);
       case 'final':
         _finals[idx] = words;
         _partials.remove(idx);
         onChanged(text);
-        onUtteranceEnd();
-      case 'speech_start':
-        onSpeech();
       case 'limit':
         _endMessage = "That's as long as one request can be.";
       case 'error':

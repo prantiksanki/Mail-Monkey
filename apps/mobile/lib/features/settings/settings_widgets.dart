@@ -16,7 +16,7 @@ class SettingsSection extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       shape: danger
           ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(22),
               side: BorderSide(color: theme.colorScheme.error.withValues(alpha: 0.5)),
             )
           : null,
@@ -28,10 +28,7 @@ class SettingsSection extends StatelessWidget {
             Text(title, style: theme.textTheme.titleMedium),
             if (description != null) ...[
               const SizedBox(height: 4),
-              Text(
-                description!,
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
+              Text(description!, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
             ],
             const SizedBox(height: 12),
             child,
@@ -55,7 +52,7 @@ class BlockedNotice extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,30 +1,34 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../models/conversation.dart';
 import '../../services/conversation_service.dart';
+import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/state_views.dart';
 import 'attachments.dart';
 import 'chats_providers.dart';
 
 /// WhatsApp-style composer at the bottom of a conversation:
-///   📎 attach files · type a reply (✨ inside drafts AI replies) · ➤ send.
-/// Picking an AI draft fills the field so it can be edited. Every send asks
-/// for confirmation and goes to the original email's thread, with any
-/// attachments as real email attachments. Swiping a message to reply bumps
-/// [draftRequest], which drafts AI replies for it straight away.
+///   📎 attach files · type a reply · AI button · ➤ send.
+/// What is typed is sent as it is. The AI button instead writes it up in
+/// several tones for the selected email; picking one fills the field so it can
+/// be edited. Every send asks for confirmation and goes to the original
+/// email's thread, with any attachments as real email attachments.
 ///
 /// With no received email to reply to (e.g. a conversation holding only mail
 /// you sent), the composer stays available and sends a new email to
-/// [newEmailTo] instead; AI drafts are optional and only offered for replies.
+/// [newEmailTo] instead; the AI button is only offered for replies.
 class SmartReplyBar extends ConsumerStatefulWidget {
   const SmartReplyBar({
     super.key,
     required this.mailboxId,
     required this.target,
     required this.onSent,
-    this.onClearTarget,
-    this.draftRequest = 0,
+    this.replyRequest = 0,
     this.newEmailTo,
     this.newEmailSubject = '',
   });
@@ -33,11 +37,11 @@ class SmartReplyBar extends ConsumerStatefulWidget {
 
   /// The received email being replied to.
   final ConversationMessage? target;
-  final VoidCallback? onClearTarget;
   final Future<void> Function() onSent;
 
-  /// Changes whenever the user asks for AI replies to [target] (e.g. swipe).
-  final int draftRequest;
+  /// Changes whenever the user starts a reply (swipe or Reply): the cursor
+  /// goes to the field.
+  final int replyRequest;
 
   /// Address for a new email when there is no [target] to reply to.
   final String? newEmailTo;
@@ -51,6 +55,7 @@ class SmartReplyBar extends ConsumerStatefulWidget {
 
 class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
   final _text = TextEditingController();
+  final _focus = FocusNode();
   final List<OutgoingAttachment> _files = [];
   bool _generating = false;
   double? _progress;
@@ -64,9 +69,15 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
   @override
   void didUpdateWidget(SmartReplyBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.draftRequest != oldWidget.draftRequest && !_generating) {
+    if (widget.replyRequest != oldWidget.replyRequest) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _generate();
+        if (!mounted) return;
+        // A field that kept focus doesn't reopen a dismissed keyboard itself.
+        if (_focus.hasFocus) {
+          unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
+        } else {
+          _focus.requestFocus();
+        }
       });
     }
   }
@@ -74,6 +85,7 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
   @override
   void dispose() {
     _text.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -96,8 +108,8 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
     );
   }
 
-  /// AI drafts for the target email; any typed text steers them. Picking one
-  /// puts it in the field for editing.
+  /// AI drafts for the target email, written from the typed text (or plain
+  /// suggestions if there is none). Picking one puts it in the field.
   Future<void> _generate() async {
     final target = widget.target;
     if (target == null) return;
@@ -118,8 +130,11 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
     final chosen = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
       useSafeArea: true,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      barrierColor: const Color(0x33001B33),
       builder: (_) => _ReplyOptionsSheet(options: options),
     );
     if (chosen != null && mounted) {
@@ -307,7 +322,7 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
       );
     }
     return Material(
-      color: theme.colorScheme.surface,
+      color: theme.colorScheme.surface.withValues(alpha: 0.85),
       elevation: 3,
       child: SafeArea(
         top: false,
@@ -316,36 +331,6 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Row(
-                  children: [
-                    Icon(
-                      target == null ? Icons.edit_outlined : Icons.reply,
-                      size: 14,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        target == null
-                            ? 'New email to ${widget.newEmailTo}'
-                            : 'Replying to: ${target.subject.isEmpty ? '(no subject)' : target.subject}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall,
-                      ),
-                    ),
-                    if (target != null && widget.onClearTarget != null)
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: 'Reply to the latest email instead',
-                        icon: const Icon(Icons.close, size: 16),
-                        onPressed: widget.onClearTarget,
-                      ),
-                  ],
-                ),
-              ),
               AttachmentStrip(files: _files, onRemove: (i) => setState(() => _files.removeAt(i))),
               if (_sending) ...[
                 LinearProgressIndicator(value: _progress == 0 ? null : _progress),
@@ -362,6 +347,7 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
                   Expanded(
                     child: TextField(
                       controller: _text,
+                      focusNode: _focus,
                       minLines: 1,
                       maxLines: 5,
                       maxLength: 20000,
@@ -371,22 +357,14 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
                         hintText: target == null ? 'Write an email…' : 'Reply…',
                         counterText: '',
                         isDense: true,
-                        // AI drafts are optional and need an email to reply to.
-                        suffixIcon: target == null
-                            ? null
-                            : IconButton(
-                                tooltip: 'AI reply drafts (optional)',
-                                onPressed: _generating || _sending ? null : _generate,
-                                icon: _generating
-                                    ? const SizedBox.square(
-                                        dimension: 18,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : Icon(Icons.auto_awesome, color: theme.colorScheme.primary),
-                              ),
                       ),
                     ),
                   ),
+                  // AI drafts need an email to reply to.
+                  if (target != null) ...[
+                    const SizedBox(width: 6),
+                    _AiDraftButton(busy: _generating, onPressed: _generating || _sending ? null : _generate),
+                  ],
                   const SizedBox(width: 6),
                   IconButton.filled(tooltip: 'Send', onPressed: _canSend ? _send : null, icon: const Icon(Icons.send)),
                 ],
@@ -399,7 +377,54 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
   }
 }
 
-/// AI reply options; tapping one returns its text for editing in the composer.
+/// The AI writer: a glowing brand-blue bead with a magic wand.
+class _AiDraftButton extends StatelessWidget {
+  const _AiDraftButton({required this.busy, required this.onPressed});
+
+  final bool busy;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'AI reply drafts',
+    child: Semantics(
+      button: true,
+      enabled: onPressed != null,
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Brand.sky, Brand.vivid, Brand.deep],
+          ),
+          border: Border.all(color: Colors.white, width: 1.4),
+          boxShadow: [BoxShadow(color: Brand.vivid.withValues(alpha: 0.45), blurRadius: 12)],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onPressed,
+            child: Center(
+              child: busy
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.auto_fix_high_rounded, size: 22, color: Colors.white),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// AI reply options on liquid glass; tapping one returns its text for editing
+/// in the composer.
 class _ReplyOptionsSheet extends StatelessWidget {
   const _ReplyOptionsSheet({required this.options});
 
@@ -408,41 +433,58 @@ class _ReplyOptionsSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    const cardRadius = BorderRadius.all(Radius.circular(20));
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.7,
       maxChildSize: 0.95,
-      builder: (context, scroll) => ListView(
-        controller: scroll,
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        children: [
-          Text('Choose a reply', style: theme.textTheme.titleMedium),
-          Text('It goes into the message box so you can edit it.', style: theme.textTheme.bodySmall),
-          const SizedBox(height: 12),
-          for (final option in options)
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: theme.colorScheme.outlineVariant),
+      builder: (context, scroll) => LiquidGlass(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        child: ListView(
+          controller: scroll,
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + MediaQuery.paddingOf(context).bottom),
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(2)),
               ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => Navigator.pop(context, option.body),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(option.label, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary)),
-                      const SizedBox(height: 4),
-                      Text(option.body),
-                    ],
+            ),
+            const SizedBox(height: 14),
+            Text('Choose a reply', style: theme.textTheme.titleMedium),
+            Text('It goes into the message box so you can edit it.', style: theme.textTheme.bodySmall),
+            const SizedBox(height: 12),
+            // See-through cards, not more blur: one blur is enough.
+            for (final option in options)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  borderRadius: cardRadius,
+                  color: const Color(0x80FFFFFF),
+                  border: Border.all(color: Colors.white, width: 1.2),
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    borderRadius: cardRadius,
+                    onTap: () => Navigator.pop(context, option.body),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(option.label, style: theme.textTheme.labelLarge?.copyWith(color: Brand.deep)),
+                          const SizedBox(height: 4),
+                          Text(option.body),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

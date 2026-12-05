@@ -26,10 +26,6 @@ class BrandMark extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Image.asset(
-    'assets/brand/icon.png',
-    width: size,
-    height: size,
-    semanticLabel: 'Mail Monkey',
-  );
+  Widget build(BuildContext context) =>
+      Image.asset('assets/brand/icon.png', width: size, height: size, semanticLabel: 'Mail Monkey');
 }

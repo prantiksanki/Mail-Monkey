@@ -60,8 +60,11 @@ export const smartRepliesProcedure = protectedProcedure
 		z.object({
 			mailboxId: z.string(),
 			messageId: z.string(),
-			/** Optional — without it the AI suggests suitable replies. */
-			instruction: z.string().trim().max(1000).default(""),
+			/**
+			 * A short note or the user's own draft. Optional — without it the
+			 * AI suggests suitable replies.
+			 */
+			instruction: z.string().trim().max(4000).default(""),
 		}),
 	)
 	.handler(async ({ input, context }) => {

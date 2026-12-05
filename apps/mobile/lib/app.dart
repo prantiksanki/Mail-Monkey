@@ -39,7 +39,8 @@ class MailMonkeyApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: _messengerKey,
       theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      // Light only, whatever the phone is set to.
+      themeMode: ThemeMode.light,
       routerConfig: ref.watch(appRouterProvider),
       builder: (context, child) => AppLockGate(child: child ?? const SizedBox.shrink()),
     );

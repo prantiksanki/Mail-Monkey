@@ -28,11 +28,8 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
   String? _paymentType;
   String _query = '';
 
-  BillFilters get _filters => BillFilters(
-    mailboxId: _mailboxId,
-    paymentType: _paymentType,
-    search: _query.isEmpty ? null : _query,
-  );
+  BillFilters get _filters =>
+      BillFilters(mailboxId: _mailboxId, paymentType: _paymentType, search: _query.isEmpty ? null : _query);
 
   @override
   void dispose() {
@@ -66,14 +63,13 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
         appBar: AppBar(
           title: const Text('Payments'),
           bottom: TabBar(
+            indicatorPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             isScrollable: true,
             tabAlignment: TabAlignment.start,
             tabs: [
               for (final s in PaymentStatus.all)
                 Tab(
-                  text: grouped == null
-                      ? PaymentStatus.label(s)
-                      : '${PaymentStatus.label(s)} (${grouped[s]!.length})',
+                  text: grouped == null ? PaymentStatus.label(s) : '${PaymentStatus.label(s)} (${grouped[s]!.length})',
                 ),
             ],
           ),
@@ -264,7 +260,8 @@ class _BillTile extends StatelessWidget {
                 onSelected: (s) => onMove(card, s),
                 itemBuilder: (_) => [
                   for (final s in PaymentStatus.all)
-                    if (s != card.kanbanStatus) PopupMenuItem(value: s, child: Text('Move to ${PaymentStatus.label(s)}')),
+                    if (s != card.kanbanStatus)
+                      PopupMenuItem(value: s, child: Text('Move to ${PaymentStatus.label(s)}')),
                 ],
               ),
             ],

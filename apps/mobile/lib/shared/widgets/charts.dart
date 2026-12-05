@@ -4,36 +4,45 @@ import 'package:flutter/material.dart';
 
 /// Stat tile: big number, label, optional delta line.
 class StatTile extends StatelessWidget {
-  const StatTile({super.key, required this.label, required this.value, this.caption, this.icon});
+  const StatTile({super.key, required this.label, required this.value, this.caption, this.icon, this.onTap});
 
   final String label;
   final String value;
   final String? caption;
   final IconData? icon;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                if (icon != null) ...[Icon(icon, size: 18, color: theme.colorScheme.primary), const SizedBox(width: 6)],
-                Expanded(child: Text(label, style: theme.textTheme.labelMedium, overflow: TextOverflow.ellipsis)),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 18, color: theme.colorScheme.primary),
+                    const SizedBox(width: 6),
+                  ],
+                  Expanded(
+                    child: Text(label, style: theme.textTheme.labelMedium, overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(value, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+              if (caption != null) ...[
+                const SizedBox(height: 4),
+                Text(caption!, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
               ],
-            ),
-            const SizedBox(height: 8),
-            Text(value, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
-            if (caption != null) ...[
-              const SizedBox(height: 4),
-              Text(caption!, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -168,7 +177,11 @@ class _Legend extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Container(width: 12, height: 12, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
+      Container(
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+      ),
       const SizedBox(width: 6),
       Text(label, style: Theme.of(context).textTheme.labelSmall),
     ],
@@ -193,10 +206,7 @@ class RankedBars extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
               children: [
-                Expanded(
-                  flex: 5,
-                  child: Text(item.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-                ),
+                Expanded(flex: 5, child: Text(item.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
                 const SizedBox(width: 8),
                 Expanded(
                   flex: 4,

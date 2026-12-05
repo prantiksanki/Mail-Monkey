@@ -14,32 +14,22 @@ class MailboxSwitcher extends ConsumerWidget {
     final mailboxes = ref.watch(mailboxesProvider);
     final selected = ref.watch(selectedMailboxProvider);
     return mailboxes.when(
-      loading: () => const Padding(
-        padding: EdgeInsets.all(16),
-        child: LinearProgressIndicator(),
-      ),
+      loading: () => const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()),
       error: (e, _) => ListTile(
         leading: const Icon(Icons.error_outline),
         title: const Text('Couldn\'t load mailboxes'),
-        trailing: TextButton(
-          onPressed: () => ref.invalidate(mailboxesProvider),
-          child: const Text('Retry'),
-        ),
+        trailing: TextButton(onPressed: () => ref.invalidate(mailboxesProvider), child: const Text('Retry')),
       ),
       data: (list) {
         if (list.isEmpty || selected == null) {
-          return const ListTile(
-            leading: Icon(Icons.mail_outline),
-            title: Text('No mailbox connected'),
-          );
+          return const ListTile(leading: Icon(Icons.mail_outline), title: Text('No mailbox connected'));
         }
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: PopupMenuButton<Mailbox>(
             tooltip: 'Switch mailbox',
             initialValue: selected,
-            onSelected: (m) =>
-                ref.read(selectedMailboxIdProvider.notifier).select(m.id),
+            onSelected: (m) => ref.read(selectedMailboxIdProvider.notifier).select(m.id),
             itemBuilder: (_) => [
               for (final m in list)
                 PopupMenuItem(
@@ -53,9 +43,7 @@ class MailboxSwitcher extends ConsumerWidget {
                 ),
             ],
             child: ListTile(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               leading: _ProviderIcon(mailbox: selected),
               title: Text(selected.email, overflow: TextOverflow.ellipsis),
               subtitle: Text(selected.providerLabel),
@@ -77,9 +65,6 @@ class _ProviderIcon extends StatelessWidget {
   Widget build(BuildContext context) => CircleAvatar(
     radius: 18,
     backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-    child: Icon(
-      mailbox.isImap ? Icons.dns_outlined : Icons.alternate_email,
-      size: 18,
-    ),
+    child: Icon(mailbox.isImap ? Icons.dns_outlined : Icons.alternate_email, size: 18),
   );
 }

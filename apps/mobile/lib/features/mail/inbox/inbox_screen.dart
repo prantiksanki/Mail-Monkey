@@ -10,14 +10,9 @@ import '../../../shared/widgets/state_views.dart';
 import '../mail_providers.dart';
 import '../message_actions.dart';
 import 'message_tile.dart';
+import '../../../shared/widgets/glass.dart';
 
-const _folderTitles = {
-  'inbox': 'Inbox',
-  'all': 'All Emails',
-  'sent': 'Sent',
-  'trash': 'Trash',
-  'spam': 'Spam',
-};
+const _folderTitles = {'inbox': 'Inbox', 'all': 'All Emails', 'sent': 'Sent', 'trash': 'Trash', 'spam': 'Spam'};
 
 class InboxScreen extends ConsumerStatefulWidget {
   const InboxScreen({super.key, this.folder = 'inbox', this.label});
@@ -52,12 +47,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
 
   InboxQuery? _query(Mailbox? mailbox) => mailbox == null
       ? null
-      : InboxQuery(
-          mailboxId: mailbox.id,
-          folder: widget.folder,
-          label: widget.label,
-          search: _search,
-        );
+      : InboxQuery(mailboxId: mailbox.id, folder: widget.folder, label: widget.label, search: _search);
 
   void _onScroll() {
     final query = _query(ref.read(selectedMailboxProvider));
@@ -112,10 +102,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 controller: _searchController,
                 autofocus: true,
                 textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  hintText: 'Search $title',
-                  border: InputBorder.none,
-                ),
+                decoration: InputDecoration(hintText: 'Search $title', border: InputBorder.none),
                 onChanged: _onSearchChanged,
               )
             : Text(title),
@@ -142,10 +129,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             ),
       body: mailboxes.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => ErrorView(
-          error: e,
-          onRetry: () => ref.invalidate(mailboxesProvider),
-        ),
+        error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(mailboxesProvider)),
         data: (_) => query == null
             ? const EmptyView(
                 icon: Icons.mark_email_unread_outlined,
@@ -154,8 +138,13 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               )
             : Column(
                 children: [
-                  SyncBanner(mailboxId: query.mailboxId, onProgress: () => ref.read(inboxProvider(query).notifier).refresh()),
-                  Expanded(child: _MessageList(query: query, scroll: _scroll, onRefresh: _refresh)),
+                  SyncBanner(
+                    mailboxId: query.mailboxId,
+                    onProgress: () => ref.read(inboxProvider(query).notifier).refresh(),
+                  ),
+                  Expanded(
+                    child: _MessageList(query: query, scroll: _scroll, onRefresh: _refresh),
+                  ),
                 ],
               ),
       ),
@@ -207,48 +196,47 @@ class _MessageList extends ConsumerWidget {
             controller: scroll,
             physics: const AlwaysScrollableScrollPhysics(),
             itemCount: state.messages.length + 1,
-            separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
+            separatorBuilder: (_, _) => const SizedBox.shrink(),
             itemBuilder: (context, index) {
               if (index == state.messages.length) {
                 return _ListFooter(state: state, onRetry: () => ref.read(inboxProvider(query).notifier).loadMore());
               }
               final message = state.messages[index];
-              return Dismissible(
-                key: ValueKey(message.id),
-                direction: DismissDirection.horizontal,
-                background: _SwipeBackground(
-                  icon: canArchive ? Icons.archive_outlined : Icons.delete_outline,
-                  label: canArchive ? 'Archive' : (inTrash ? 'Delete' : 'Trash'),
-                  alignLeft: true,
-                ),
-                secondaryBackground: _SwipeBackground(
-                  icon: inTrash ? Icons.delete_forever_outlined : Icons.delete_outline,
-                  label: inTrash ? 'Delete' : 'Trash',
-                  alignLeft: false,
-                  destructive: true,
-                ),
-                confirmDismiss: (direction) async {
-                  final action = inTrash
-                      ? MessageAction.delete
-                      : (direction == DismissDirection.startToEnd && canArchive)
-                      ? MessageAction.archive
-                      : MessageAction.trash;
-                  await runMessageAction(
-                    context,
-                    ref,
-                    action: action,
-                    mailboxId: query.mailboxId,
-                    messageId: message.id,
-                    query: query,
-                  );
-                  // The list already removed the item optimistically.
-                  return false;
-                },
-                child: MessageTile(
-                  message: message,
-                  onTap: () => context.push(
-                    Routes.messagePath(message.id),
-                    extra: query,
+              return GlassTile(
+                child: Dismissible(
+                  key: ValueKey(message.id),
+                  direction: DismissDirection.horizontal,
+                  background: _SwipeBackground(
+                    icon: canArchive ? Icons.archive_outlined : Icons.delete_outline,
+                    label: canArchive ? 'Archive' : (inTrash ? 'Delete' : 'Trash'),
+                    alignLeft: true,
+                  ),
+                  secondaryBackground: _SwipeBackground(
+                    icon: inTrash ? Icons.delete_forever_outlined : Icons.delete_outline,
+                    label: inTrash ? 'Delete' : 'Trash',
+                    alignLeft: false,
+                    destructive: true,
+                  ),
+                  confirmDismiss: (direction) async {
+                    final action = inTrash
+                        ? MessageAction.delete
+                        : (direction == DismissDirection.startToEnd && canArchive)
+                        ? MessageAction.archive
+                        : MessageAction.trash;
+                    await runMessageAction(
+                      context,
+                      ref,
+                      action: action,
+                      mailboxId: query.mailboxId,
+                      messageId: message.id,
+                      query: query,
+                    );
+                    // The list already removed the item optimistically.
+                    return false;
+                  },
+                  child: MessageTile(
+                    message: message,
+                    onTap: () => context.push(Routes.messagePath(message.id), extra: query),
                   ),
                 ),
               );
@@ -291,12 +279,7 @@ class _ListFooter extends StatelessWidget {
 }
 
 class _SwipeBackground extends StatelessWidget {
-  const _SwipeBackground({
-    required this.icon,
-    required this.label,
-    required this.alignLeft,
-    this.destructive = false,
-  });
+  const _SwipeBackground({required this.icon, required this.label, required this.alignLeft, this.destructive = false});
 
   final IconData icon;
   final String label;
@@ -316,7 +299,10 @@ class _SwipeBackground extends StatelessWidget {
         children: [
           Icon(icon, color: Colors.white),
           const SizedBox(width: 8),
-          Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          ),
         ],
       ),
     );
@@ -394,16 +380,17 @@ class _SyncBannerState extends ConsumerState<SyncBanner> {
   @override
   Widget build(BuildContext context) {
     if (_complete) return const SizedBox.shrink();
-    return MaterialBanner(
-      leading: const SizedBox(
-        width: 20,
-        height: 20,
-        child: CircularProgressIndicator(strokeWidth: 2),
+    return GlassTile(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        child: Row(
+          children: [
+            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4)),
+            const SizedBox(width: 14),
+            Expanded(child: Text('Syncing your mailbox… ${_synced ?? 0} emails so far.')),
+          ],
+        ),
       ),
-      content: Text(
-        'Syncing your mailbox… ${_synced ?? 0} emails so far.',
-      ),
-      actions: const [SizedBox.shrink()],
     );
   }
 }

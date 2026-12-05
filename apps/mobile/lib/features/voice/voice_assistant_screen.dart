@@ -13,23 +13,22 @@ import 'package:record/record.dart';
 
 import '../../core/routing/routes.dart';
 import '../../models/ai_chat.dart';
+import '../../shared/widgets/glass_prompt_input.dart';
 import '../../shared/widgets/state_views.dart';
 import '../ai/ai_providers.dart';
 import '../ai/chat_controller.dart';
 import '../mail/mail_providers.dart';
 import 'email_draft_card.dart';
 import 'sarvam_live_listener.dart';
+import 'siri_wave.dart';
 
 const _maxRecording = Duration(seconds: 60);
-// How long the user may pause after a finished sentence before the command
-// is sent (on top of the ~1 s of silence the server waits to finalize it).
-const _endOfCommandPause = Duration(milliseconds: 1500);
 
 enum _Phase { idle, listening, transcribing, thinking, speaking }
 
 const _phaseLabels = {
-  _Phase.idle: 'Tap the microphone and speak',
-  _Phase.listening: 'Listening…',
+  _Phase.idle: 'Tap the wave to speak',
+  _Phase.listening: 'Listening… tap the wave to send',
   _Phase.transcribing: 'Recognizing speech…',
   _Phase.thinking: 'Working on it…',
   _Phase.speaking: 'Speaking…',
@@ -47,7 +46,13 @@ const _toolLabels = {
   'createCalendarEvent': 'Create calendar event',
 };
 
-/// Full-screen voice assistant (ChatGPT-style). Speech → text is Sarvam's
+/// The assistant, by typing or by voice. It opens as a chat with a prompt box;
+/// the box's microphone switches to a voice page with the waveform, which is
+/// also the button, and the words below it (plus approval cards when an action
+/// needs one). Listening starts as the page opens; a tap on the wave sends, and
+/// another tap speaks again. A pause never sends by itself.
+///
+/// Speech → text is Sarvam's
 /// live transcription (words appear while the user speaks), falling back to
 /// recording + Sarvam transcription if the live stream can't be opened. The
 /// command goes to the existing inbox
@@ -60,7 +65,7 @@ class VoiceAssistantScreen extends ConsumerStatefulWidget {
   ConsumerState<VoiceAssistantScreen> createState() => _VoiceAssistantScreenState();
 }
 
-class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> with SingleTickerProviderStateMixin {
+class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
   final _recorder = AudioRecorder();
   final _tts = FlutterTts();
   // Plays Sarvam's natural-voice audio; the device voice (_tts) is the fallback.
@@ -68,11 +73,13 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
   // The live Sarvam session while listening; null when recording instead.
   SarvamLiveListener? _live;
   bool _liveFinished = false;
-  Timer? _pauseTimer;
+  // How loud the user is right now, 0 to 1; the wave follows it.
+  final _voiceLevel = ValueNotifier<double>(0);
+  StreamSubscription<Amplitude>? _amplitude;
+  // The latest reply, shown under the wave while it is read out.
+  String _reply = '';
   // The user's edits to drafted emails, by tool-call id (sent with approval).
   final Map<String, Map<String, String>> _toolEdits = {};
-  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(seconds: 1))
-    ..repeat(reverse: true);
   ChatController? _chat;
   String? _conversationId;
   _Phase _phase = _Phase.idle;
@@ -80,6 +87,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
   String? _path;
   Timer? _limit;
   bool _muted = false;
+  bool _voiceMode = false;
   final Set<String> _spoken = {};
 
   @override
@@ -95,10 +103,10 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
 
   @override
   void dispose() {
-    _pauseTimer?.cancel();
+    unawaited(_amplitude?.cancel());
+    _voiceLevel.dispose();
     unawaited(_live?.cancel());
     _limit?.cancel();
-    _pulse.dispose();
     unawaited(_tts.stop());
     unawaited(_player.dispose());
     unawaited(_recorder.dispose());
@@ -131,6 +139,8 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
       }
       return;
     }
+    // Wait for the current answer before taking the next command.
+    if (_phase == _Phase.transcribing || _phase == _Phase.thinking) return;
     await _stopSpeaking();
     if (!await _recorder.hasPermission()) {
       if (mounted) showMessage(context, 'Microphone permission is needed to talk to the assistant.', error: true);
@@ -145,7 +155,16 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
       const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1),
       path: _path!,
     );
-    setState(() => _phase = _Phase.listening);
+    await _amplitude?.cancel();
+    // dBFS: about -45 is a quiet room, -5 is loud speech.
+    _amplitude = _recorder
+        .onAmplitudeChanged(const Duration(milliseconds: 100))
+        .listen((a) => _voiceLevel.value = ((a.current + 45) / 40).clamp(0.0, 1.0));
+    setState(() {
+      _heard = '';
+      _reply = '';
+      _phase = _Phase.listening;
+    });
     _limit = Timer(_maxRecording, () => unawaited(_stopAndSend()));
   }
 
@@ -156,10 +175,8 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
       onChanged: (text) {
         if (mounted) setState(() => _heard = text);
       },
-      onSpeech: () => _pauseTimer?.cancel(),
-      onUtteranceEnd: () {
-        _pauseTimer?.cancel();
-        _pauseTimer = Timer(_endOfCommandPause, () => unawaited(_finishLive()));
+      onLevel: (level) {
+        if (mounted) _voiceLevel.value = level;
       },
       onEnded: (message) {
         if (message != null && _heard.trim().isEmpty && mounted) showMessage(context, message);
@@ -182,6 +199,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
     _liveFinished = false;
     setState(() {
       _heard = '';
+      _reply = '';
       _phase = _Phase.listening;
     });
     _limit = Timer(_maxRecording, () => unawaited(_finishLive()));
@@ -194,7 +212,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
     if (live == null || _liveFinished) return;
     _liveFinished = true;
     _limit?.cancel();
-    _pauseTimer?.cancel();
+    _voiceLevel.value = 0;
     if (mounted) setState(() => _phase = _Phase.transcribing);
     final text = (await live.finish()).trim();
     // Stopped by the user meanwhile.
@@ -218,6 +236,8 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
 
   Future<void> _stopAndSend() async {
     _limit?.cancel();
+    await _amplitude?.cancel();
+    _voiceLevel.value = 0;
     final path = await _recorder.stop();
     if (path == null) {
       setState(() => _phase = _Phase.idle);
@@ -306,12 +326,16 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
     );
     final text = _plain(last.text);
     final awaiting = last.tools.any((t) => t.awaitingApproval);
-    setState(() => _phase = _Phase.idle);
+    setState(() {
+      _reply = text;
+      _phase = _Phase.idle;
+    });
     if (chat.error != null) {
       showMessage(context, chat.error!, error: true);
       return;
     }
-    if (!_muted && text.isNotEmpty && !awaiting && !_spoken.contains(last.id)) {
+    // Typed questions are answered on screen only.
+    if (_voiceMode && !_muted && text.isNotEmpty && !awaiting && !_spoken.contains(last.id)) {
       _spoken.add(last.id);
       setState(() => _phase = _Phase.speaking);
       unawaited(_speakReply(text.length > 600 ? text.substring(0, 600) : text));
@@ -342,16 +366,55 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
       _live = null;
       _liveFinished = true;
       _limit?.cancel();
-      _pauseTimer?.cancel();
       await live.cancel();
     } else if (_phase == _Phase.listening) {
       _limit?.cancel();
+      await _amplitude?.cancel();
       await _recorder.stop();
       _deleteRecording();
     }
     _chat?.stop();
     await _stopSpeaking();
     if (mounted) setState(() => _phase = _Phase.idle);
+  }
+
+  /// Switches to the voice page and starts listening.
+  Future<void> _openVoice() async {
+    FocusScope.of(context).unfocus();
+    setState(() => _voiceMode = true);
+    await _toggleMic();
+    if (!mounted) return;
+    // Closed while the microphone was still starting.
+    if (!_voiceMode && _phase == _Phase.listening) await _closeVoice();
+    // No microphone: go back to typing.
+    if (_voiceMode && _phase == _Phase.idle) setState(() => _voiceMode = false);
+  }
+
+  /// Back to the chat. An answer already being worked out carries on.
+  Future<void> _closeVoice() async {
+    setState(() => _voiceMode = false);
+    if (_phase == _Phase.listening || _phase == _Phase.transcribing) {
+      await _stop();
+    } else if (_phase == _Phase.speaking) {
+      await _stopSpeaking();
+      if (mounted) setState(() => _phase = _Phase.idle);
+    }
+  }
+
+  Future<void> _sendTyped(String text) async {
+    if (ref.read(selectedMailboxProvider) == null) {
+      showMessage(context, 'Connect a mailbox to use the assistant.', error: true);
+      return;
+    }
+    setState(() => _heard = text);
+    try {
+      await _ask(text);
+    } on Exception catch (e) {
+      if (mounted) {
+        showMessage(context, errorMessage(e), error: true);
+        setState(() => _phase = _Phase.idle);
+      }
+    }
   }
 
   static String _plain(String markdown) => markdown
@@ -361,145 +424,245 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> wit
       .replaceAll(RegExp(r'\n{3,}'), '\n\n')
       .trim();
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final chat = _chat;
-    final last = chat?.messages.where((m) => !m.isUser).lastOrNull;
-    final reply = last == null ? '' : _plain(last.text);
-    final approvals = last?.tools.where((t) => t.awaitingApproval).toList() ?? const <ToolPart>[];
-    final busy = _phase != _Phase.idle;
+  void _exit() => context.canPop() ? context.pop() : context.go(Routes.home);
 
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: _muted ? 'Turn spoken replies on' : 'Turn spoken replies off',
-                    icon: Icon(_muted ? Icons.volume_off_outlined : Icons.volume_up_outlined),
-                    onPressed: () {
-                      setState(() => _muted = !_muted);
-                      if (_muted) unawaited(_stopSpeaking());
-                    },
-                  ),
-                  const Spacer(),
-                  Text('Voice assistant', style: theme.textTheme.titleSmall),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: 'Exit voice assistant',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => context.canPop() ? context.pop() : context.go(Routes.home),
-                  ),
-                ],
-              ),
-              Expanded(
-                // Scrolls when a draft card makes the content taller than the
-                // screen; stays centered otherwise.
-                child: LayoutBuilder(
-                  builder: (context, constraints) => SingleChildScrollView(
-                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          // Smaller while a card is shown, so the card fits.
-                          SizedBox.square(
-                            dimension: approvals.isEmpty ? 240 : 140,
-                            child: FittedBox(
-                              child: _MicButton(
-                                phase: _phase,
-                                pulse: _pulse,
-                                onPressed: _phase == _Phase.transcribing ? null : _toggleMic,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(_phaseLabels[_phase]!, style: theme.textTheme.titleMedium),
-                          ),
-                          if (_heard.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            // Live while listening: the words appear as they are understood.
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                _phase == _Phase.listening ? _heard : '“$_heard”',
-                                textAlign: TextAlign.center,
-                                style: _phase == _Phase.listening
-                                    ? theme.textTheme.titleLarge
-                                    : theme.textTheme.bodyLarge,
-                              ),
-                            ),
-                          ] else if (_phase == _Phase.listening && _live != null) ...[
-                            const SizedBox(height: 16),
-                            Text(
-                              'Say something like "Send a mail to Sanyam Goyal…"',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                          ],
-                          if (reply.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            ConstrainedBox(
-                              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.25),
-                              child: Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: SingleChildScrollView(child: Text(reply, textAlign: TextAlign.center)),
-                              ),
-                            ),
-                          ],
-                          for (final tool in approvals) ...[
-                            const SizedBox(height: 12),
-                            if (editableDraftTools.contains(tool.name))
-                              EmailDraftCard(
-                                key: ValueKey(tool.toolCallId),
-                                tool: tool,
-                                onCancel: () {
-                                  final id = tool.approvalId;
-                                  if (id != null) unawaited(chat!.answerApproval(id, approved: false));
-                                },
-                                onSend: (edit) {
-                                  final id = tool.approvalId;
-                                  if (id == null) return;
-                                  if (edit.isNotEmpty && tool.toolCallId.isNotEmpty) _toolEdits[tool.toolCallId] = edit;
-                                  unawaited(chat!.answerApproval(id, approved: true));
-                                },
-                              )
-                            else
-                              _ApprovalCard(
-                                tool: tool,
-                                onAnswer: (approved) {
-                                  final id = tool.approvalId;
-                                  if (id != null) unawaited(chat!.answerApproval(id, approved: approved));
-                                },
-                              ),
-                          ],
-                          const SizedBox(height: 12),
-                        ],
+  @override
+  Widget build(BuildContext context) => PopScope(
+    // The system back gesture leaves the voice page first.
+    canPop: !_voiceMode,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) unawaited(_closeVoice());
+    },
+    child: Scaffold(body: _voiceMode ? _voicePage() : SafeArea(child: _chatPage())),
+  );
+
+  List<ToolPart> get _approvals =>
+      _chat?.messages.where((m) => !m.isUser).lastOrNull?.tools.where((t) => t.awaitingApproval).toList() ?? const [];
+
+  /// Cards for actions that wait for a tap before they happen.
+  List<Widget> _approvalCards() => [
+    for (final tool in _approvals) ...[
+      const SizedBox(height: 12),
+      if (editableDraftTools.contains(tool.name))
+        EmailDraftCard(
+          key: ValueKey(tool.toolCallId),
+          tool: tool,
+          onCancel: () {
+            final id = tool.approvalId;
+            if (id != null) unawaited(_chat!.answerApproval(id, approved: false));
+          },
+          onSend: (edit) {
+            final id = tool.approvalId;
+            if (id == null) return;
+            if (edit.isNotEmpty && tool.toolCallId.isNotEmpty) _toolEdits[tool.toolCallId] = edit;
+            unawaited(_chat!.answerApproval(id, approved: true));
+          },
+        )
+      else
+        _ApprovalCard(
+          tool: tool,
+          onAnswer: (approved) {
+            final id = tool.approvalId;
+            if (id != null) unawaited(_chat!.answerApproval(id, approved: approved));
+          },
+        ),
+    ],
+  ];
+
+  /// How tall the wave swings in each phase; while listening it follows the
+  /// user's voice instead.
+  static const _levels = {
+    _Phase.idle: 0.35,
+    _Phase.listening: 0.5,
+    _Phase.transcribing: 0.5,
+    _Phase.thinking: 0.5,
+    _Phase.speaking: 1.0,
+  };
+
+  /// The wave on the app's usual background, with the words below it. Tapping
+  /// the wave starts listening or sends; its state is announced to screen
+  /// readers.
+  Widget _voicePage() {
+    final approvals = _approvalCards();
+    return SafeArea(
+      child: Stack(
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) => Column(
+              children: [
+                // The wave sits a little above the middle, its words close below.
+                SizedBox(height: constraints.maxHeight * 0.18),
+                Semantics(
+                  button: true,
+                  label: _phase == _Phase.listening ? 'Send what you said' : 'Start speaking',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _toggleMic,
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: math.min(constraints.maxWidth * 0.75, constraints.maxHeight * 0.45),
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _voiceLevel,
+                        builder: (_, voice, _) => SiriWave(
+                          level: _phase == _Phase.listening ? math.max(_levels[_phase]!, voice) : _levels[_phase]!,
+                          pulse: _phase == _Phase.speaking || _phase == _Phase.thinking,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              if (busy) OutlinedButton.icon(onPressed: _stop, icon: const Icon(Icons.stop), label: const Text('Stop')),
-              const SizedBox(height: 12),
-            ],
+                Expanded(child: _voiceText()),
+              ],
+            ),
           ),
+          if (approvals.isNotEmpty)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 12,
+              child: ConstrainedBox(
+                // Scrolls when a draft card is taller than this.
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.55),
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(28),
+                  clipBehavior: Clip.antiAlias,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: Column(children: approvals),
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            top: 8,
+            right: 12,
+            child: IconButton.filledTonal(
+              tooltip: 'Back to chat',
+              icon: const Icon(Icons.close),
+              onPressed: _closeVoice,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// What the user is saying, as it is heard; then the reply being read out.
+  Widget _voiceText() {
+    final theme = Theme.of(context);
+    final answered = _reply.isNotEmpty && (_phase == _Phase.speaking || _phase == _Phase.idle);
+    final words = answered ? _reply : _heard;
+    return Semantics(
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: Column(
+          children: [
+            Text(_phaseLabels[_phase]!, style: theme.textTheme.labelLarge),
+            const SizedBox(height: 12),
+            Expanded(
+              child: SingleChildScrollView(
+                // Keeps the newest words in view while speaking.
+                reverse: _phase == _Phase.listening,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Text(words, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  Widget _chatPage() {
+    final theme = Theme.of(context);
+    final messages = [
+      for (final m in _chat?.messages ?? const <ChatMessage>[])
+        if (_plain(m.text).isNotEmpty) (mine: m.isUser, text: _plain(m.text)),
+    ];
+    final busy = _phase != _Phase.idle;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: _muted ? 'Turn spoken replies on' : 'Turn spoken replies off',
+                icon: Icon(_muted ? Icons.volume_off_outlined : Icons.volume_up_outlined),
+                onPressed: () {
+                  setState(() => _muted = !_muted);
+                  if (_muted) unawaited(_stopSpeaking());
+                },
+              ),
+              Expanded(
+                child: Text('Assistant', textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+              ),
+              IconButton(tooltip: 'Close assistant', icon: const Icon(Icons.close), onPressed: _exit),
+            ],
+          ),
+        ),
+        Expanded(
+          child: messages.isEmpty && _approvals.isEmpty && !busy
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Text(
+                      'How can I help?',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                )
+              // Newest at the bottom and kept in view.
+              : ListView(
+                  reverse: true,
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  children: [
+                    if (busy)
+                      Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text(_phaseLabels[_phase]!, style: theme.textTheme.labelLarge),
+                      ),
+                    ..._approvalCards().reversed,
+                    for (final m in messages.reversed) _Bubble(mine: m.mine, text: m.text),
+                  ],
+                ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: GlassPromptInput(busy: busy, onSend: _sendTyped, onVoice: _openVoice, onStop: _stop),
+        ),
+      ],
+    );
+  }
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.mine, required this.text});
+
+  final bool mine;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+    child: Container(
+      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: mine ? const Color(0xE6C8F1FF) : const Color(0xC7FFFFFF),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white),
+      ),
+      child: SelectableText(text),
+    ),
+  );
 }
 
 String _normalize(String text) =>
@@ -515,64 +678,6 @@ final _cancelPhrases = RegExp(
   r"^(no|nope|cancel|cancel it|stop|don't send( it)?|do not send( it)?|discard( it)?|never ?mind|"
   r'delete (the |this )?draft|mat bhejo)( please)?$',
 );
-
-class _MicButton extends StatelessWidget {
-  const _MicButton({required this.phase, required this.pulse, required this.onPressed});
-
-  final _Phase phase;
-  final Animation<double> pulse;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final listening = phase == _Phase.listening;
-    final working = phase == _Phase.transcribing || phase == _Phase.thinking;
-    return SizedBox.square(
-      dimension: 240,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (listening || phase == _Phase.speaking)
-            AnimatedBuilder(
-              animation: pulse,
-              builder: (context, _) => Container(
-                width: 160 + 70 * pulse.value,
-                height: 160 + 70 * pulse.value,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: theme.colorScheme.primary.withValues(alpha: 0.12 + 0.1 * (1 - pulse.value)),
-                ),
-              ),
-            ),
-          if (working)
-            AnimatedBuilder(
-              animation: pulse,
-              builder: (context, _) => Transform.rotate(
-                angle: pulse.value * math.pi,
-                child: const SizedBox.square(dimension: 172, child: CircularProgressIndicator(strokeWidth: 4)),
-              ),
-            ),
-          Semantics(
-            button: true,
-            label: listening ? 'Stop listening' : 'Start speaking',
-            child: SizedBox.square(
-              dimension: 144,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  shape: const CircleBorder(),
-                  backgroundColor: listening ? theme.colorScheme.error : null,
-                ),
-                onPressed: onPressed,
-                child: Icon(listening ? Icons.stop : Icons.mic, size: 56),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 class _ApprovalCard extends StatelessWidget {
   const _ApprovalCard({required this.tool, required this.onAnswer});

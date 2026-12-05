@@ -6,6 +6,7 @@
 		"dev": "dotenv -c -- turbo dev --filter=web",
 		"dev:docs": "dotenv -c -- turbo dev --filter=docs",
 		"dev:mail": "dotenv -c -- turbo dev --filter=mail-preview",
+		"dev:voice": "dotenv -c -v VOICE_RELAY_APP_URL=http://localhost:3000 -- node apps/web/voice-relay/server.mjs",
 		"dev:full": "dotenv -c -- turbo dev --concurrency 6",
 		"type-check": "dotenv -c -- turbo type-check",
 		"start": "dotenv -c -- turbo start",

@@ -17,28 +17,45 @@ class _FakeStudioApi implements AvatarStudioApi {
   final saved = <Selections>[];
 
   @override
-  Future<({StudioCatalog catalog, Selections initial, String? active})> load() async =>
-      (catalog: catalog, initial: catalog.normalize(catalog.defaults), active: null);
+  Future<({StudioCatalog catalog, Selections initial, String? active})>
+  load() async => (
+    catalog: catalog,
+    initial: catalog.normalize(catalog.defaults),
+    active: null,
+  );
 
   @override
   Future<void> save(Selections selections) async => saved.add(selections);
 
   @override
-  Future<({Selections selections, List<String> changed, List<String> unsupported})> ai(
-    String description,
-    Selections current,
-  ) async => (selections: current, changed: <String>[], unsupported: <String>[]);
+  Future<
+    ({Selections selections, List<String> changed, List<String> unsupported})
+  >
+  ai(String description, Selections current) async =>
+      (selections: current, changed: <String>[], unsupported: <String>[]);
 }
 
 void main() {
   final fixture =
-      jsonDecode(File('test/fixtures/avatar_studio_fixture.json').readAsStringSync()) as Map<String, dynamic>;
-  final catalog = StudioCatalog.fromJson(fixture['catalog'] as Map<String, dynamic>);
+      jsonDecode(
+            File('test/fixtures/avatar_studio_fixture.json').readAsStringSync(),
+          )
+          as Map<String, dynamic>;
+  final catalog = StudioCatalog.fromJson(
+    fixture['catalog'] as Map<String, dynamic>,
+  );
 
   // Small phone, common phones, tall phone, small tablet — in logical pixels.
-  const sizes = [Size(320, 568), Size(360, 640), Size(393, 851), Size(412, 915), Size(600, 960)];
+  const sizes = [
+    Size(320, 568),
+    Size(360, 640),
+    Size(393, 851),
+    Size(412, 915),
+    Size(600, 960),
+  ];
 
-  Finder tab(String label) => find.descendant(of: find.byType(TabBar), matching: find.text(label));
+  Finder tab(String label) =>
+      find.descendant(of: find.byType(TabBar), matching: find.text(label));
 
   /// Scrolls the tab row like a user would, then opens the category.
   Future<void> openTab(WidgetTester tester, String label) async {
@@ -48,23 +65,38 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> pumpStudio(WidgetTester tester, Size size, {ThemeData? theme}) async {
+  Future<void> pumpStudio(
+    WidgetTester tester,
+    Size size, {
+    ThemeData? theme,
+  }) async {
     tester.view
       ..devicePixelRatio = 1
       ..physicalSize = size
       ..padding = const FakeViewPadding(top: 24, bottom: 24);
     addTearDown(tester.view.reset);
+    // The theme's moving background never settles unless motion is reduced.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [avatarStudioApiProvider.overrideWithValue(_FakeStudioApi(catalog))],
-        child: MaterialApp(theme: theme ?? AppTheme.dark(), home: const AvatarStudioScreen()),
+        overrides: [
+          avatarStudioApiProvider.overrideWithValue(_FakeStudioApi(catalog)),
+        ],
+        child: MaterialApp(
+          theme: theme ?? AppTheme.light(),
+          home: const AvatarStudioScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
   }
 
   for (final size in sizes) {
-    testWidgets('lays out on ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+    testWidgets('lays out on ${size.width.toInt()}x${size.height.toInt()}', (
+      tester,
+    ) async {
       await pumpStudio(tester, size);
       expect(tester.takeException(), isNull);
 
@@ -76,7 +108,10 @@ void main() {
       expect(tester.getSize(status).height, lessThan(60));
 
       // Save and Cancel share the row.
-      expect(tester.getSize(find.widgetWithText(FilledButton, 'Save avatar')).width, lessThan(size.width * 0.6));
+      expect(
+        tester.getSize(find.widgetWithText(FilledButton, 'Save avatar')).width,
+        lessThan(size.width * 0.6),
+      );
       expect(find.widgetWithText(OutlinedButton, 'Cancel'), findsOneWidget);
 
       // Every category opens and shows its options with a selected tile.
@@ -85,11 +120,19 @@ void main() {
         expect(tester.takeException(), isNull, reason: group.label);
         final firstField = catalog.fieldsIn(group.id).first;
         expect(find.text(firstField.label), findsWidgets, reason: group.label);
-        expect(find.byIcon(Icons.check), findsWidgets, reason: '${group.label}: selected indicator');
+        expect(
+          find.byIcon(Icons.check),
+          findsWidgets,
+          reason: '${group.label}: selected indicator',
+        );
         // The selected tab label is fully on screen.
         final tabRect = tester.getRect(tab(group.label));
         expect(tabRect.left, greaterThanOrEqualTo(0), reason: group.label);
-        expect(tabRect.right, lessThanOrEqualTo(size.width), reason: group.label);
+        expect(
+          tabRect.right,
+          lessThanOrEqualTo(size.width),
+          reason: group.label,
+        );
       }
 
       // Options panel has real height to scroll in (on short screens the
@@ -97,7 +140,9 @@ void main() {
       await tester.drag(find.byType(TabBarView), const Offset(0, -400));
       await tester.pumpAndSettle();
       final panelTop = tester.getRect(find.byType(TabBar)).bottom;
-      final panelBottom = tester.getRect(find.widgetWithText(FilledButton, 'Save avatar')).top;
+      final panelBottom = tester
+          .getRect(find.widgetWithText(FilledButton, 'Save avatar'))
+          .top;
       expect(panelBottom - panelTop, greaterThan(200));
       expect(tester.takeException(), isNull);
     });
@@ -110,11 +155,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('selecting, undo, redo, randomize and reset update the preview', (tester) async {
+  testWidgets('selecting, undo, redo, randomize and reset update the preview', (
+    tester,
+  ) async {
     await pumpStudio(tester, const Size(393, 851));
     String previewSvg() {
       final picture = tester.widget<SvgPicture>(
-        find.byWidgetPredicate((w) => w is SvgPicture && w.semanticsLabel == 'Avatar preview'),
+        find.byWidgetPredicate(
+          (w) => w is SvgPicture && w.semanticsLabel == 'Avatar preview',
+        ),
       );
       return (picture.bytesLoader as SvgStringLoader).provideSvg(null);
     }
@@ -122,7 +171,9 @@ void main() {
     final initial = previewSvg();
     await openTab(tester, 'Hair');
     final hair = catalog.field('hair')!;
-    final other = hair.options.firstWhere((o) => o.id != catalog.defaults['hair']);
+    final other = hair.options.firstWhere(
+      (o) => o.id != catalog.defaults['hair'],
+    );
     await tester.tap(find.text(other.label).first);
     await tester.pumpAndSettle();
     final changed = previewSvg();

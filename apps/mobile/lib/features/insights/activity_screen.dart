@@ -10,6 +10,7 @@ import '../../shared/utils/format.dart';
 import '../../shared/widgets/state_views.dart';
 import '../mail/mail_providers.dart';
 import 'insights_providers.dart';
+import '../../shared/widgets/glass.dart';
 
 /// Rule execution log (web `/app/activity`), with status filter and paging.
 class ActivityScreen extends ConsumerStatefulWidget {
@@ -69,7 +70,12 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
             child: Wrap(
               spacing: 8,
               children: [
-                for (final (value, label) in const [(null, 'All'), ('matched', 'Matched'), ('not_matched', 'Not matched'), ('error', 'Errors')])
+                for (final (value, label) in const [
+                  (null, 'All'),
+                  ('matched', 'Matched'),
+                  ('not_matched', 'Not matched'),
+                  ('error', 'Errors'),
+                ])
                   ChoiceChip(
                     label: Text(label),
                     selected: _status == value,
@@ -105,7 +111,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                         : ListView.separated(
                             physics: const AlwaysScrollableScrollPhysics(),
                             itemCount: _logs.length + 1,
-                            separatorBuilder: (_, _) => const Divider(height: 1),
+                            separatorBuilder: (_, _) => const SizedBox.shrink(),
                             itemBuilder: (context, i) {
                               if (i == _logs.length) {
                                 if (_logs.length >= _total) return const SizedBox(height: 32);
@@ -114,7 +120,10 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                                   child: Center(
                                     child: _loading
                                         ? const CircularProgressIndicator()
-                                        : TextButton(onPressed: _load, child: Text('Load more (${_total - _logs.length} left)')),
+                                        : TextButton(
+                                            onPressed: _load,
+                                            child: Text('Load more (${_total - _logs.length} left)'),
+                                          ),
                                   ),
                                 );
                               }
@@ -124,21 +133,30 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                                 'error' => (Icons.error, Theme.of(context).colorScheme.error),
                                 _ => (Icons.remove_circle_outline, Theme.of(context).colorScheme.outline),
                               };
-                              return ListTile(
-                                leading: Icon(icon, color: color),
-                                title: Text(log.subject ?? '(no subject)', maxLines: 1, overflow: TextOverflow.ellipsis),
-                                subtitle: Text(
-                                  [
-                                    log.ruleName,
-                                    if (log.from != null) displayNameFromAddress(log.from!),
-                                    if (log.actionsRun.isNotEmpty) log.actionsRun.join(', '),
-                                    if (log.error != null) log.error!,
-                                  ].join(' · '),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
+                              return GlassTile(
+                                child: ListTile(
+                                  leading: Icon(icon, color: color),
+                                  title: Text(
+                                    log.subject ?? '(no subject)',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text(
+                                    [
+                                      log.ruleName,
+                                      if (log.from != null) displayNameFromAddress(log.from!),
+                                      if (log.actionsRun.isNotEmpty) log.actionsRun.join(', '),
+                                      if (log.error != null) log.error!,
+                                    ].join(' · '),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  trailing: Text(
+                                    formatListDate(log.createdAt),
+                                    style: Theme.of(context).textTheme.labelSmall,
+                                  ),
+                                  onTap: () => context.push(Routes.messagePath(log.messageId)),
                                 ),
-                                trailing: Text(formatListDate(log.createdAt), style: Theme.of(context).textTheme.labelSmall),
-                                onTap: () => context.push(Routes.messagePath(log.messageId)),
                               );
                             },
                           ),

@@ -12,6 +12,7 @@ import '../mail/mail_providers.dart';
 import 'chats_providers.dart';
 import 'contact_dialogs.dart';
 import 'org_avatar.dart';
+import '../../shared/widgets/glass.dart';
 
 /// Contacts: organizations (grouped by verified domain; personal addresses
 /// stay separate), every unique sender address, and blocked senders.
@@ -46,9 +47,15 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
         appBar: AppBar(
           title: const Text('Contacts'),
           bottom: const TabBar(
+            indicatorPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            tabs: [Tab(text: 'Saved'), Tab(text: 'Organizations'), Tab(text: 'Senders'), Tab(text: 'Blocked')],
+            tabs: [
+              Tab(text: 'Saved'),
+              Tab(text: 'Organizations'),
+              Tab(text: 'Senders'),
+              Tab(text: 'Blocked'),
+            ],
           ),
         ),
         body: mailbox == null
@@ -80,58 +87,62 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
   }
 
   /// The user's own address book; the assistant looks names up here first.
-  Widget _saved() => ref.watch(savedContactsProvider(_query)).when(
-    loading: () => const Center(child: CircularProgressIndicator()),
-    error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(savedContactsProvider(_query))),
-    data: (contacts) => ListView(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Say "send a mail to <name>" and the assistant uses these.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-                onPressed: () => _editContact(null),
-                icon: const Icon(Icons.person_add_alt_1, size: 18),
-                label: const Text('Add'),
-              ),
-            ],
-          ),
-        ),
-        if (contacts.isEmpty)
-          EmptyView(
-            icon: Icons.contacts_outlined,
-            title: _query.isEmpty ? 'No saved contacts yet' : 'No matches',
-            message: 'Save a name with an email address so you can say "send mail to …".',
-          )
-        else
-          for (final c in contacts) ...[
-            ListTile(
-              leading: OrgAvatar(name: c.name, radius: 18),
-              title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(c.email, maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: PopupMenuButton<String>(
-                tooltip: 'Options for ${c.name}',
-                onSelected: (v) => v == 'edit' ? _editContact(c) : _deleteContact(c),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Edit')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+  Widget _saved() => ref
+      .watch(savedContactsProvider(_query))
+      .when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(savedContactsProvider(_query))),
+        data: (contacts) => ListView(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Say "send a mail to <name>" and the assistant uses these.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                    onPressed: () => _editContact(null),
+                    icon: const Icon(Icons.person_add_alt_1, size: 18),
+                    label: const Text('Add'),
+                  ),
                 ],
               ),
-              onTap: () => _editContact(c),
             ),
-            const Divider(height: 1, indent: 72),
+            if (contacts.isEmpty)
+              EmptyView(
+                icon: Icons.contacts_outlined,
+                title: _query.isEmpty ? 'No saved contacts yet' : 'No matches',
+                message: 'Save a name with an email address so you can say "send mail to …".',
+              )
+            else
+              for (final c in contacts) ...[
+                GlassTile(
+                  child: ListTile(
+                    leading: OrgAvatar(name: c.name, radius: 18),
+                    title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(c.email, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: PopupMenuButton<String>(
+                      tooltip: 'Options for ${c.name}',
+                      onSelected: (v) => v == 'edit' ? _editContact(c) : _deleteContact(c),
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'edit', child: Text('Edit')),
+                        PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      ],
+                    ),
+                    onTap: () => _editContact(c),
+                  ),
+                ),
+                const SizedBox.shrink(),
+              ],
           ],
-      ],
-    ),
-  );
+        ),
+      );
 
   Future<void> _editContact(SavedContact? existing) async {
     final result = await showDialog<({String name, String email})>(
@@ -140,9 +151,7 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
     );
     if (result == null || !mounted) return;
     try {
-      await ref
-          .read(conversationServiceProvider)
-          .saveContact(id: existing?.id, name: result.name, email: result.email);
+      await ref.read(conversationServiceProvider).saveContact(id: existing?.id, name: result.name, email: result.email);
       ref.invalidate(savedContactsProvider);
       if (mounted) showMessage(context, existing == null ? 'Contact saved' : 'Contact updated');
     } on Exception catch (e) {
@@ -174,97 +183,114 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
 
   Widget _organizations(String mailboxId) {
     final key = (mailboxId: mailboxId, search: _query, filter: 'all');
-    return ref.watch(conversationsProvider(key)).when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(conversationsProvider(key))),
-      data: (state) => state.items.isEmpty
-          ? EmptyView(icon: Icons.business_outlined, title: _query.isEmpty ? 'No organizations yet' : 'No matches')
-          : NotificationListener<ScrollNotification>(
-              onNotification: (n) =>
-                  _onScroll(n, () => unawaited(ref.read(conversationsProvider(key).notifier).loadMore())),
-              child: ListView.separated(
-                itemCount: state.items.length + (state.hasMore ? 1 : 0),
-                separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
-                itemBuilder: (context, i) {
-                  if (i >= state.items.length) {
-                    return const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  final o = state.items[i];
-                  return ListTile(
-                    leading: OrgAvatar(name: o.name, radius: 18),
-                    title: Text(o.name),
-                    subtitle: Text(o.isPerson ? 'Person' : (o.domain ?? '')),
-                    trailing: Text('${o.totalCount}'),
-                    onTap: () => context.push(Routes.chatPath(o.organizationId)),
-                  );
-                },
-              ),
-            ),
-    );
+    return ref
+        .watch(conversationsProvider(key))
+        .when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(conversationsProvider(key))),
+          data: (state) => state.items.isEmpty
+              ? EmptyView(icon: Icons.business_outlined, title: _query.isEmpty ? 'No organizations yet' : 'No matches')
+              : NotificationListener<ScrollNotification>(
+                  onNotification: (n) =>
+                      _onScroll(n, () => unawaited(ref.read(conversationsProvider(key).notifier).loadMore())),
+                  child: ListView.separated(
+                    itemCount: state.items.length + (state.hasMore ? 1 : 0),
+                    separatorBuilder: (_, _) => const SizedBox.shrink(),
+                    itemBuilder: (context, i) {
+                      if (i >= state.items.length) {
+                        return const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
+                      final o = state.items[i];
+                      return GlassTile(
+                        child: ListTile(
+                          leading: OrgAvatar(name: o.name, radius: 18),
+                          title: Text(o.name),
+                          subtitle: Text(o.isPerson ? 'Person' : (o.domain ?? '')),
+                          trailing: Text('${o.totalCount}'),
+                          onTap: () => context.push(Routes.chatPath(o.organizationId)),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+        );
   }
 
   Widget _senders(String mailboxId) {
     final key = (mailboxId: mailboxId, search: _query);
-    return ref.watch(sendersProvider(key)).when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(sendersProvider(key))),
-      data: (state) => state.senders.isEmpty
-          ? EmptyView(icon: Icons.person_search_outlined, title: _query.isEmpty ? 'No senders yet' : 'No matches')
-          : NotificationListener<ScrollNotification>(
-              onNotification: (n) => _onScroll(n, () => unawaited(ref.read(sendersProvider(key).notifier).loadMore())),
-              child: ListView.separated(
-                itemCount: state.senders.length + 1 + (state.hasMore ? 1 : 0),
-                separatorBuilder: (_, i) => i == 0 ? const SizedBox.shrink() : const Divider(height: 1, indent: 72),
-                itemBuilder: (context, i) {
-                  if (i == 0) {
-                    return Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                      child: Text(
-                        '${state.total} unique address${state.total == 1 ? '' : 'es'}',
-                        style: Theme.of(context).textTheme.labelMedium,
-                      ),
-                    );
-                  }
-                  if (i > state.senders.length) {
-                    return const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  final s = state.senders[i - 1];
-                  return ListTile(
-                    leading: OrgAvatar(name: s.name, radius: 18),
-                    title: Row(
-                      children: [
-                        Flexible(child: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                        if (s.isBlocked) ...[
-                          const SizedBox(width: 6),
-                          Icon(Icons.block, size: 16, color: Theme.of(context).colorScheme.error, semanticLabel: 'Blocked'),
-                        ],
-                      ],
-                    ),
-                    subtitle: Text(
-                      s.organizationKind == 'organization' ? '${s.email} · ${s.organizationName}' : s.email,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: PopupMenuButton<String>(
-                      tooltip: 'Options for ${s.email}',
-                      onSelected: (v) => _senderAction(mailboxId, s, v),
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(value: 'rename', child: Text('Rename')),
-                        PopupMenuItem(value: s.isBlocked ? 'unblock' : 'block', child: Text(s.isBlocked ? 'Unblock' : 'Block')),
-                      ],
-                    ),
-                    onTap: () => context.push(Routes.chatPath(s.organizationId)),
-                  );
-                },
-              ),
-            ),
-    );
+    return ref
+        .watch(sendersProvider(key))
+        .when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(sendersProvider(key))),
+          data: (state) => state.senders.isEmpty
+              ? EmptyView(icon: Icons.person_search_outlined, title: _query.isEmpty ? 'No senders yet' : 'No matches')
+              : NotificationListener<ScrollNotification>(
+                  onNotification: (n) =>
+                      _onScroll(n, () => unawaited(ref.read(sendersProvider(key).notifier).loadMore())),
+                  child: ListView.separated(
+                    itemCount: state.senders.length + 1 + (state.hasMore ? 1 : 0),
+                    separatorBuilder: (_, i) => i == 0 ? const SizedBox.shrink() : const SizedBox.shrink(),
+                    itemBuilder: (context, i) {
+                      if (i == 0) {
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                          child: Text(
+                            '${state.total} unique address${state.total == 1 ? '' : 'es'}',
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
+                        );
+                      }
+                      if (i > state.senders.length) {
+                        return const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
+                      final s = state.senders[i - 1];
+                      return GlassTile(
+                        child: ListTile(
+                          leading: OrgAvatar(name: s.name, radius: 18),
+                          title: Row(
+                            children: [
+                              Flexible(child: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                              if (s.isBlocked) ...[
+                                const SizedBox(width: 6),
+                                Icon(
+                                  Icons.block,
+                                  size: 16,
+                                  color: Theme.of(context).colorScheme.error,
+                                  semanticLabel: 'Blocked',
+                                ),
+                              ],
+                            ],
+                          ),
+                          subtitle: Text(
+                            s.organizationKind == 'organization' ? '${s.email} · ${s.organizationName}' : s.email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: PopupMenuButton<String>(
+                            tooltip: 'Options for ${s.email}',
+                            onSelected: (v) => _senderAction(mailboxId, s, v),
+                            itemBuilder: (_) => [
+                              const PopupMenuItem(value: 'rename', child: Text('Rename')),
+                              PopupMenuItem(
+                                value: s.isBlocked ? 'unblock' : 'block',
+                                child: Text(s.isBlocked ? 'Unblock' : 'Block'),
+                              ),
+                            ],
+                          ),
+                          onTap: () => context.push(Routes.chatPath(s.organizationId)),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+        );
   }
 
   Future<void> _senderAction(String mailboxId, DirectorySender s, String action) async {
@@ -299,44 +325,50 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
     }
   }
 
-  Widget _blocked(String mailboxId) => ref.watch(blockedSendersProvider(mailboxId)).when(
-    loading: () => const Center(child: CircularProgressIndicator()),
-    error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(blockedSendersProvider(mailboxId))),
-    data: (blocked) => blocked.isEmpty
-        ? const EmptyView(
-            icon: Icons.block,
-            title: 'No blocked senders',
-            message: "Block a sender from a conversation's ⋮ menu.",
-          )
-        : ListView.separated(
-            itemCount: blocked.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (context, i) {
-              final b = blocked[i];
-              return ListTile(
-                leading: Icon(Icons.block, color: Theme.of(context).colorScheme.error),
-                title: Text(b.email),
-                subtitle: b.blockedAt == null ? null : Text('Blocked ${DateFormat.yMMMd().format(b.blockedAt!.toLocal())}'),
-                trailing: OutlinedButton(
-                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
-                  onPressed: () async {
-                    try {
-                      await ref.read(conversationServiceProvider).unblockSender(mailboxId, b.email);
-                      ref
-                        ..invalidate(blockedSendersProvider(mailboxId))
-                        ..invalidate(sendersProvider)
-                        ..invalidate(conversationsProvider);
-                      if (context.mounted) showMessage(context, 'Unblocked ${b.email}');
-                    } on Exception catch (e) {
-                      if (context.mounted) showMessage(context, errorMessage(e), error: true);
-                    }
-                  },
-                  child: const Text('Unblock'),
-                ),
-              );
-            },
-          ),
-  );
+  Widget _blocked(String mailboxId) => ref
+      .watch(blockedSendersProvider(mailboxId))
+      .when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(blockedSendersProvider(mailboxId))),
+        data: (blocked) => blocked.isEmpty
+            ? const EmptyView(
+                icon: Icons.block,
+                title: 'No blocked senders',
+                message: "Block a sender from a conversation's ⋮ menu.",
+              )
+            : ListView.separated(
+                itemCount: blocked.length,
+                separatorBuilder: (_, _) => const SizedBox.shrink(),
+                itemBuilder: (context, i) {
+                  final b = blocked[i];
+                  return GlassTile(
+                    child: ListTile(
+                      leading: Icon(Icons.block, color: Theme.of(context).colorScheme.error),
+                      title: Text(b.email),
+                      subtitle: b.blockedAt == null
+                          ? null
+                          : Text('Blocked ${DateFormat.yMMMd().format(b.blockedAt!.toLocal())}'),
+                      trailing: OutlinedButton(
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                        onPressed: () async {
+                          try {
+                            await ref.read(conversationServiceProvider).unblockSender(mailboxId, b.email);
+                            ref
+                              ..invalidate(blockedSendersProvider(mailboxId))
+                              ..invalidate(sendersProvider)
+                              ..invalidate(conversationsProvider);
+                            if (context.mounted) showMessage(context, 'Unblocked ${b.email}');
+                          } on Exception catch (e) {
+                            if (context.mounted) showMessage(context, errorMessage(e), error: true);
+                          }
+                        },
+                        child: const Text('Unblock'),
+                      ),
+                    ),
+                  );
+                },
+              ),
+      );
 }
 
 final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
