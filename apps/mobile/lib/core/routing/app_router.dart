@@ -36,6 +36,7 @@ import '../../features/profile/profile_screen.dart';
 import '../../features/rules/customized_rules_screen.dart';
 import '../../features/rules/rule_editor_screen.dart';
 import '../../features/rules/rules_screen.dart';
+import '../../features/app_lock/app_lock_settings_screen.dart';
 import '../../features/settings/billing_settings_screen.dart';
 import '../../features/settings/connect_imap_screen.dart';
 import '../../features/settings/danger_zone_screen.dart';
@@ -174,6 +175,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.settingsAvatar, builder: (_, _) => const AvatarCustomizerScreen()),
       GoRoute(path: Routes.settingsAvatarStudio, builder: (_, _) => const AvatarStudioScreen()),
       GoRoute(path: Routes.settingsSecurity, builder: (_, _) => const SecuritySettingsScreen()),
+      GoRoute(path: Routes.settingsPrivacy, builder: (_, _) => const PrivacySettingsScreen()),
+      GoRoute(path: Routes.settingsAppLock, builder: (_, _) => const AppLockSettingsScreen()),
       GoRoute(path: Routes.settingsMailboxes, builder: (_, _) => const MailboxesSettingsScreen()),
       GoRoute(path: Routes.connectMailbox, builder: (_, _) => const ConnectImapScreen()),
       GoRoute(path: Routes.settingsIntegrations, builder: (_, _) => const IntegrationsSettingsScreen()),
