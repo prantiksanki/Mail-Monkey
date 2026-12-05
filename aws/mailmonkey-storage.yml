@@ -1,0 +1,67 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Mail Monkey profile-picture storage: a private S3 bucket and permission for
+  the app server's existing role to sign upload/read URLs for it. Kept apart
+  from mailmonkey-stack.yml so it can be created or changed without updating
+  (and possibly replacing) the EC2 server. See aws/README.md.
+
+Parameters:
+  InstanceRoleName:
+    Type: String
+    Description: >
+      Name of the app server's IAM role (the InstanceRole created by the
+      mailmonkey stack, e.g. mailmonkey-InstanceRole-XXXX).
+  AppUrl:
+    Type: String
+    Description: Public HTTPS origin of the app, allowed to upload from the browser.
+    AllowedPattern: "https://[^/]+"
+
+Resources:
+  # Private: nothing is publicly readable; the app hands out short-lived
+  # signed URLs. Retained if the stack is deleted, so pictures are never lost.
+  AvatarsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub mailmonkey-avatars-${AWS::AccountId}-${AWS::Region}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      # Browsers upload photos straight to S3 with a signed URL.
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref AppUrl]
+            AllowedMethods: [GET, PUT]
+            AllowedHeaders: ["*"]
+            MaxAge: 3600
+
+  # Only read/write objects in this bucket — no listing, deleting or bucket
+  # settings.
+  AvatarsAccess:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName: !Ref InstanceRoleName
+      PolicyName: avatars-bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - s3:GetObject
+              - s3:PutObject
+            Resource: !Sub ${AvatarsBucket.Arn}/*
+
+Outputs:
+  AvatarsBucketName:
+    Description: Set as S3_AVATARS_BUCKET in the app's .env (with STORAGE_PROVIDER=s3).
+    Value: !Ref AvatarsBucket

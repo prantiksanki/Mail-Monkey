@@ -35,49 +35,55 @@ Future<void> showNewRuleMenu(BuildContext context, WidgetRef ref, String mailbox
   final choice = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
+    // Taller than the default half-screen limit when needed, and scrollable
+    // on small screens so every option can be reached.
+    isScrollControlled: true,
+    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
     builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.auto_awesome),
-            title: const Text('Describe it'),
-            subtitle: const Text('Write what you want in plain English'),
-            onTap: () => Navigator.of(context).pop('describe'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.lightbulb_outline),
-            title: const Text('Suggested rules'),
-            subtitle: const Text('Based on your recent email'),
-            onTap: () => Navigator.of(context).pop('suggest'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.dashboard_customize_outlined),
-            title: const Text('Customized Rules'),
-            subtitle: const Text('Ready-made rules you can switch on or off'),
-            onTap: () => Navigator.of(context).pop('library'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.forum_outlined),
-            title: const Text('Chat with the rules assistant'),
-            onTap: () => Navigator.of(context).pop('assistant'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.archive_outlined),
-            title: const Text('Template: Archive newsletters'),
-            onTap: () => Navigator.of(context).pop('tpl:newsletters'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: const Text('Template: Label receipts'),
-            onTap: () => Navigator.of(context).pop('tpl:receipts'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.tune),
-            title: const Text('Build it manually'),
-            onTap: () => Navigator.of(context).pop('manual'),
-          ),
-        ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.auto_awesome),
+              title: const Text('Describe it'),
+              subtitle: const Text('Write what you want in plain English'),
+              onTap: () => Navigator.of(context).pop('describe'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.lightbulb_outline),
+              title: const Text('Suggested rules'),
+              subtitle: const Text('Based on your recent email'),
+              onTap: () => Navigator.of(context).pop('suggest'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.dashboard_customize_outlined),
+              title: const Text('Customized Rules'),
+              subtitle: const Text('Ready-made rules you can switch on or off'),
+              onTap: () => Navigator.of(context).pop('library'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.forum_outlined),
+              title: const Text('Chat with the rules assistant'),
+              onTap: () => Navigator.of(context).pop('assistant'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.archive_outlined),
+              title: const Text('Template: Archive newsletters'),
+              onTap: () => Navigator.of(context).pop('tpl:newsletters'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: const Text('Template: Label receipts'),
+              onTap: () => Navigator.of(context).pop('tpl:receipts'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.tune),
+              title: const Text('Build it manually'),
+              onTap: () => Navigator.of(context).pop('manual'),
+            ),
+          ],
+        ),
       ),
     ),
   );
