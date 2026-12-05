@@ -44,11 +44,13 @@ export interface MailProvider {
 	markUnread(accountId: string, messageId: string): Promise<void>;
 	trash(accountId: string, messageId: string): Promise<void>;
 	markSpam(accountId: string, messageId: string): Promise<void>;
+	/** `attachments` are sent as real files (Gmail MIME, Graph, SMTP). */
 	reply(
 		accountId: string,
 		email: ParsedEmail,
 		content: string,
 		mailboxEmail: string,
+		attachments?: OutgoingFile[],
 	): Promise<void>;
 	forward(
 		accountId: string,
@@ -66,4 +68,11 @@ export interface MailProvider {
 		content: string | undefined,
 		mailboxEmail: string,
 	): Promise<void>;
+}
+
+/** A file attached to an outgoing email. */
+export interface OutgoingFile {
+	filename: string;
+	mimeType: string;
+	content: Buffer;
 }

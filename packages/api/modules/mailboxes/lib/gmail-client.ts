@@ -193,6 +193,58 @@ export async function getMessage(
 			id: messageId,
 			format,
 		});
+		// Gmail leaves out the data of very large body parts and gives only an
+		// attachmentId; fetch those so the full email body is parsed.
+		if (format === "full" && res.data.payload) {
+			const large: {
+				body: { data?: string | null; attachmentId?: string | null };
+			}[] = [];
+			const walk = (part: typeof res.data.payload) => {
+				if (!part) {
+					return;
+				}
+				if (
+					part.mimeType?.startsWith("text/") &&
+					!part.filename &&
+					part.body?.attachmentId &&
+					!part.body.data
+				) {
+					large.push(part as (typeof large)[number]);
+				}
+				for (const child of part.parts ?? []) {
+					walk(child);
+				}
+			};
+			walk(res.data.payload);
+			for (const part of large) {
+				const attachment = await gmail.users.messages.attachments.get({
+					userId: "me",
+					messageId,
+					id: part.body.attachmentId as string,
+				});
+				part.body.data = attachment.data.data ?? null;
+			}
+		}
+		return res.data;
+	});
+}
+
+/** The message's part tree without any content — enough to list its files. */
+const PART_FIELDS =
+	"mimeType,filename,headers(name,value),body(size,attachmentId)";
+const PARTS_DEEP = `${PART_FIELDS},parts(${PART_FIELDS},parts(${PART_FIELDS},parts(${PART_FIELDS},parts(${PART_FIELDS}))))`;
+
+export async function getMessageStructure(
+	accountId: string,
+	messageId: string,
+) {
+	return callGmail(accountId, "messages.get", async (gmail) => {
+		const res = await gmail.users.messages.get({
+			userId: "me",
+			id: messageId,
+			format: "full",
+			fields: `id,threadId,snippet,internalDate,labelIds,payload(${PARTS_DEEP})`,
+		});
 		return res.data;
 	});
 }
@@ -321,6 +373,7 @@ export async function listHistory(
 		maxResults?: number;
 		historyTypes?: string[];
 		labelId?: string;
+		pageToken?: string;
 	} = {},
 ) {
 	return callGmail(accountId, "history.list", async (gmail) => {
@@ -330,8 +383,17 @@ export async function listHistory(
 			maxResults: opts.maxResults,
 			historyTypes: opts.historyTypes,
 			labelId: opts.labelId,
+			pageToken: opts.pageToken,
 		});
 		return res.data;
+	});
+}
+
+/** The mailbox's current history id — the starting point for history sync. */
+export async function getCurrentHistoryId(accountId: string) {
+	return callGmail(accountId, "getProfile", async (gmail) => {
+		const res = await gmail.users.getProfile({ userId: "me" });
+		return res.data.historyId ?? null;
 	});
 }
 
@@ -363,11 +425,53 @@ export async function deleteMessage(accountId: string, messageId: string) {
 
 // --- Send / Draft Operations ---
 
-export async function sendMessage(accountId: string, raw: string) {
+export async function sendMessage(
+	accountId: string,
+	raw: string,
+	// Gmail only files a reply into the original conversation when the
+	// thread id is passed alongside matching In-Reply-To/References headers.
+	threadId?: string,
+) {
 	return callGmail(accountId, "messages.send", async (gmail) => {
 		const res = await gmail.users.messages.send({
 			userId: "me",
-			requestBody: { raw },
+			requestBody: { raw, ...(threadId ? { threadId } : {}) },
+		});
+		return res.data;
+	});
+}
+
+/** Above this size the message goes through Gmail's media upload endpoint. */
+const RAW_SEND_LIMIT_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Sends a complete MIME message (see mime-builder.ts). Small messages use the
+ * `raw` field; larger ones (attachments) use the upload endpoint, which
+ * accepts messages up to Gmail's 35 MB API limit.
+ */
+export async function sendMimeMessage(
+	accountId: string,
+	mime: string,
+	threadId?: string,
+) {
+	const size = Buffer.byteLength(mime, "utf-8");
+	return callGmail(accountId, "messages.send", async (gmail) => {
+		if (size <= RAW_SEND_LIMIT_BYTES) {
+			const raw = Buffer.from(mime, "utf-8")
+				.toString("base64")
+				.replace(/\+/g, "-")
+				.replace(/\//g, "_")
+				.replace(/=+$/, "");
+			const res = await gmail.users.messages.send({
+				userId: "me",
+				requestBody: { raw, ...(threadId ? { threadId } : {}) },
+			});
+			return res.data;
+		}
+		const res = await gmail.users.messages.send({
+			userId: "me",
+			requestBody: threadId ? { threadId } : {},
+			media: { mimeType: "message/rfc822", body: mime },
 		});
 		return res.data;
 	});

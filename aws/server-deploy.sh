@@ -32,7 +32,13 @@ mv .env.new .env
 cat >Caddyfile <<EOF
 ${HOST} {
 	encode zstd gzip
-	reverse_proxy app:3000
+	# Live speech-to-text WebSockets go to the voice relay.
+	handle /voice-stream* {
+		reverse_proxy voice:3001
+	}
+	handle {
+		reverse_proxy app:3000
+	}
 }
 EOF
 
@@ -41,6 +47,11 @@ services:
   app:
     image: ${IMAGE}
     env_file: .env
+    restart: unless-stopped
+  voice:
+    image: ${IMAGE}
+    env_file: .env
+    command: ["node", "voice-relay/server.mjs"]
     restart: unless-stopped
   caddy:
     image: caddy:2
@@ -54,6 +65,7 @@ services:
       - caddy_config:/config
     depends_on:
       - app
+      - voice
 volumes:
   caddy_data:
   caddy_config:

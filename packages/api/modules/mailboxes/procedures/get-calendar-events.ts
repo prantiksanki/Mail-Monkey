@@ -43,6 +43,8 @@ export const getCalendarEvents = protectedProcedure
 		const result = await getCalendarResult(mailbox.accountId, {
 			timeMin: input.timeMin,
 			timeMax: input.timeMax,
+			// Room for a busy month view (the app asks for one month at a time).
+			maxResults: 250,
 		});
 
 		switch (result.status) {

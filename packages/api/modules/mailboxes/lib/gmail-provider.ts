@@ -4,11 +4,13 @@ import {
 	createDraft,
 	createLabel,
 	deleteLabel,
+	getAttachment,
 	getMessage,
 	listLabels,
 	listMessages,
 	modifyMessageLabels,
 	sendMessage,
+	sendMimeMessage,
 	trashMessage,
 	updateLabelColor,
 } from "./gmail-client";
@@ -18,6 +20,11 @@ import type {
 	ListMessagesResult,
 	MailProvider,
 } from "./mail-provider-types";
+import {
+	buildMimeMessage,
+	MAX_ATTACHMENTS_TOTAL_BYTES,
+	type MimeAttachment,
+} from "./mime-builder";
 
 /**
  * Colour for a label: when the label comes from a known rule template we use its
@@ -173,22 +180,85 @@ export const gmailProvider: MailProvider = {
 		await modifyMessageLabels(accountId, messageId, ["SPAM"], ["INBOX"]);
 	},
 
-	async reply(accountId, email, content, mailboxEmail) {
+	async reply(accountId, email, content, mailboxEmail, attachments) {
+		const messageId = email.headers["message-id"];
+		if (attachments?.length) {
+			const references = [email.headers.references, messageId]
+				.filter(Boolean)
+				.join(" ");
+			const mime = buildMimeMessage({
+				from: mailboxEmail,
+				to: email.headers["reply-to"] || email.fromEmail,
+				subject: /^re:/i.test(email.subject.trim())
+					? email.subject
+					: `Re: ${email.subject}`,
+				body: content,
+				inReplyTo: messageId,
+				references: references || undefined,
+				attachments,
+			});
+			await sendMimeMessage(accountId, mime, email.threadId);
+			return;
+		}
+		// RFC 5322: References = the parent's References plus its Message-ID.
+		const references = [email.headers.references, messageId]
+			.filter(Boolean)
+			.join(" ");
 		const raw = encodeRfc2822(
 			mailboxEmail,
-			email.fromEmail,
-			`Re: ${email.subject}`,
+			email.headers["reply-to"] || email.fromEmail,
+			/^re:/i.test(email.subject.trim())
+				? email.subject
+				: `Re: ${email.subject}`,
 			content,
 			{
-				inReplyTo: email.headers["message-id"],
-				references: email.headers["message-id"],
+				inReplyTo: messageId,
+				references: references || undefined,
 			},
 		);
-		await sendMessage(accountId, raw);
+		await sendMessage(accountId, raw, email.threadId);
 	},
 
 	async forward(accountId, email, to, content, cc, mailboxEmail) {
 		const body = `${content ?? ""}\n\n---------- Forwarded ----------\nFrom: ${email.from}\nSubject: ${email.subject}\n\n${email.bodyText}`;
+		// A forward carries the original's files (within Gmail's size limit).
+		const files: MimeAttachment[] = [];
+		let budget = MAX_ATTACHMENTS_TOTAL_BYTES;
+		for (const a of email.attachments) {
+			if (a.size > budget) {
+				continue;
+			}
+			const data = (
+				await getAttachment(accountId, email.id, a.attachmentId)
+			).data;
+			if (!data) {
+				continue;
+			}
+			const file = Buffer.from(
+				data.replace(/-/g, "+").replace(/_/g, "/"),
+				"base64",
+			);
+			budget -= file.length;
+			files.push({
+				filename: a.filename,
+				mimeType: a.mimeType,
+				content: file,
+			});
+		}
+		if (files.length > 0) {
+			await sendMimeMessage(
+				accountId,
+				buildMimeMessage({
+					from: mailboxEmail,
+					to,
+					cc: cc ?? undefined,
+					subject: `Fwd: ${email.subject}`,
+					body,
+					attachments: files,
+				}),
+			);
+			return;
+		}
 		const raw = encodeRfc2822(
 			mailboxEmail,
 			to,

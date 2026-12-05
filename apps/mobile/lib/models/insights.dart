@@ -10,6 +10,7 @@ class DashboardSummary {
     required this.categorizedTotal,
     required this.uncategorizedCount,
     required this.topSenders,
+    this.receivedByDay = const [],
   });
 
   final String aiInsight;
@@ -22,19 +23,22 @@ class DashboardSummary {
   final int uncategorizedCount;
   final List<({String from, String fromEmail, int count})> topSenders;
 
+  /// Emails received per day (`yyyy-MM-dd`), oldest first, ending today.
+  final List<({String date, int count})> receivedByDay;
+
   factory DashboardSummary.fromJson(JsonMap json) => DashboardSummary(
     aiInsight: readString(json, 'aiInsight'),
     inboxZeroPercent: readDouble(json, 'inboxZeroPercent'),
     priorityCount: readInt(json, 'priorityCount'),
-    categories: {
-      for (final c in asMapList(json['categoryBreakdown']))
-        readString(c, 'category'): readInt(c, 'count'),
-    },
+    categories: {for (final c in asMapList(json['categoryBreakdown'])) readString(c, 'category'): readInt(c, 'count')},
     categorizedTotal: readInt(json, 'categorizedTotal'),
     uncategorizedCount: readInt(json, 'uncategorizedCount'),
     topSenders: [
       for (final s in asMapList(json['topSenders']))
         (from: readString(s, 'from'), fromEmail: readString(s, 'fromEmail'), count: readInt(s, 'count')),
+    ],
+    receivedByDay: [
+      for (final d in asMapList(json['receivedByDay'])) (date: readString(d, 'date'), count: readInt(d, 'count')),
     ],
   );
 }
@@ -88,8 +92,7 @@ class MailboxStats {
         (id: readString(r, 'id'), name: readString(r, 'name'), count: readInt(r, 'count')),
     ],
     actionsBreakdown: [
-      for (final a in asMapList(json['actionsBreakdown24h']))
-        (type: readString(a, 'type'), count: readInt(a, 'count')),
+      for (final a in asMapList(json['actionsBreakdown24h'])) (type: readString(a, 'type'), count: readInt(a, 'count')),
     ],
   );
 }
@@ -228,14 +231,34 @@ class CalendarEvent {
     this.start,
     this.end,
     this.location,
+    this.description,
+    this.colorId,
+    this.reminderMinutes,
+    this.recurringEventId,
+    this.htmlLink,
   });
 
   final String id;
   final String summary;
   final bool isAllDay;
   final DateTime? start;
+
+  /// Exclusive for all-day events (the day after the last day).
   final DateTime? end;
   final String? location;
+  final String? description;
+
+  /// Google Calendar colour id "1"–"11" (null = calendar default).
+  final String? colorId;
+
+  /// Popup reminder in minutes before start (null = calendar default).
+  final int? reminderMinutes;
+
+  /// Set on occurrences of a repeating event.
+  final String? recurringEventId;
+  final String? htmlLink;
+
+  bool get isRecurring => recurringEventId != null && recurringEventId!.isNotEmpty;
 
   factory CalendarEvent.fromJson(JsonMap json) => CalendarEvent(
     id: readString(json, 'id'),
@@ -244,6 +267,11 @@ class CalendarEvent {
     start: readDate(json, 'start'),
     end: readDate(json, 'end'),
     location: readStringOrNull(json, 'location'),
+    description: readStringOrNull(json, 'description'),
+    colorId: readStringOrNull(json, 'colorId'),
+    reminderMinutes: json['reminderMinutes'] is num ? (json['reminderMinutes'] as num).toInt() : null,
+    recurringEventId: readStringOrNull(json, 'recurringEventId'),
+    htmlLink: readStringOrNull(json, 'htmlLink'),
   );
 }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/push/push_service.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/auth_controller.dart';
@@ -20,7 +21,11 @@ class MailMonkeyApp extends ConsumerWidget {
     // sign-up (web PendingImapMailboxConnector).
     ref.listen(authControllerProvider, (previous, next) {
       final wasSignedIn = previous?.value != null;
-      if (!wasSignedIn && next.value != null) unawaited(_finishPendingImap(ref));
+      if (!wasSignedIn && next.value != null) {
+        unawaited(_finishPendingImap(ref));
+        // New-email push notifications for this account on this phone.
+        unawaited(ref.read(pushServiceProvider).start());
+      }
     });
 
     return MaterialApp.router(
@@ -28,7 +33,8 @@ class MailMonkeyApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: _messengerKey,
       theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      // Light only, whatever the phone is set to.
+      themeMode: ThemeMode.light,
       routerConfig: ref.watch(appRouterProvider),
     );
   }

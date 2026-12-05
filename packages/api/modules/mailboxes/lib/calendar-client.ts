@@ -9,6 +9,90 @@ export interface CalendarEvent {
 	end: string | null;
 	location: string | null;
 	isAllDay: boolean;
+	description?: string | null;
+	/** Google Calendar colour id "1"–"11" (null = calendar default). */
+	colorId?: string | null;
+	/** Popup reminder in minutes before start (null = calendar default). */
+	reminderMinutes?: number | null;
+	/** Set on occurrences of a repeating event (edit/delete the series). */
+	recurringEventId?: string | null;
+	htmlLink?: string | null;
+}
+
+/** "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY" → Google recurrence rule. */
+export type EventRepeat = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+
+export interface EventExtras {
+	location?: string;
+	/** Minutes before start for a popup reminder; null = calendar default. */
+	reminderMinutes?: number | null;
+	repeat?: EventRepeat | null;
+	colorId?: string | null;
+}
+
+function extrasBody(extras: EventExtras) {
+	return {
+		...(extras.location !== undefined ? { location: extras.location } : {}),
+		...(extras.reminderMinutes !== undefined
+			? {
+					reminders:
+						extras.reminderMinutes === null
+							? { useDefault: true }
+							: {
+									useDefault: false,
+									overrides: [
+										{
+											method: "popup",
+											minutes: extras.reminderMinutes,
+										},
+									],
+								},
+				}
+			: {}),
+		...(extras.repeat !== undefined
+			? {
+					recurrence: extras.repeat
+						? [`RRULE:FREQ=${extras.repeat}`]
+						: [],
+				}
+			: {}),
+		...(extras.colorId !== undefined ? { colorId: extras.colorId } : {}),
+	};
+}
+
+type GoogleEvent = {
+	id?: string | null;
+	summary?: string | null;
+	description?: string | null;
+	location?: string | null;
+	colorId?: string | null;
+	htmlLink?: string | null;
+	recurringEventId?: string | null;
+	start?: { dateTime?: string | null; date?: string | null } | null;
+	end?: { dateTime?: string | null; date?: string | null } | null;
+	reminders?: {
+		useDefault?: boolean | null;
+		overrides?:
+			| { method?: string | null; minutes?: number | null }[]
+			| null;
+	} | null;
+};
+
+function toCalendarEvent(event: GoogleEvent): CalendarEvent {
+	const popup = event.reminders?.overrides?.find((o) => o.method === "popup");
+	return {
+		id: event.id ?? "",
+		summary: event.summary ?? null,
+		start: event.start?.dateTime ?? event.start?.date ?? null,
+		end: event.end?.dateTime ?? event.end?.date ?? null,
+		location: event.location ?? null,
+		isAllDay: !event.start?.dateTime,
+		description: event.description ?? null,
+		colorId: event.colorId ?? null,
+		reminderMinutes: popup?.minutes ?? null,
+		recurringEventId: event.recurringEventId ?? null,
+		htmlLink: event.htmlLink ?? null,
+	};
 }
 
 /**
@@ -230,6 +314,7 @@ export async function createCalendarEvent(
 				description?: string;
 				allDay: true;
 		  },
+	extras: EventExtras = {},
 ): Promise<CreatedCalendarEvent> {
 	const calendar = await getCalendar(accountId);
 	try {
@@ -246,6 +331,7 @@ export async function createCalendarEvent(
 					? { date: opts.endDate }
 					: { dateTime: opts.endIso },
 				attendees: opts.attendees?.map((email) => ({ email })),
+				...extrasBody(extras),
 			},
 		});
 
@@ -283,14 +369,7 @@ export async function listUpcomingEvents(
 			orderBy: "startTime",
 		});
 
-		return (res.data.items ?? []).map((event) => ({
-			id: event.id ?? "",
-			summary: event.summary ?? null,
-			start: event.start?.dateTime ?? event.start?.date ?? null,
-			end: event.end?.dateTime ?? event.end?.date ?? null,
-			location: event.location ?? null,
-			isAllDay: !event.start?.dateTime,
-		}));
+		return (res.data.items ?? []).map((event) => toCalendarEvent(event));
 	} catch (error) {
 		const { status, message } = extractGaxiosError(error);
 		console.error(
@@ -298,4 +377,60 @@ export async function listUpcomingEvents(
 		);
 		throw error;
 	}
+}
+
+/**
+ * Updates an event (only the fields given). For an occurrence of a repeating
+ * event pass the series id (recurringEventId) to change the whole series.
+ */
+export async function updateCalendarEvent(
+	accountId: string,
+	eventId: string,
+	patch: {
+		summary?: string;
+		description?: string;
+		startIso?: string;
+		endIso?: string;
+		startDate?: string;
+		endDate?: string;
+	} & EventExtras,
+): Promise<CalendarEvent> {
+	const calendar = await getCalendar(accountId);
+	const timed = patch.startIso && patch.endIso;
+	const allDay = patch.startDate && patch.endDate;
+	const res = await calendar.events.patch({
+		calendarId: "primary",
+		eventId,
+		sendUpdates: "all",
+		requestBody: {
+			...(patch.summary !== undefined ? { summary: patch.summary } : {}),
+			...(patch.description !== undefined
+				? { description: patch.description }
+				: {}),
+			...(timed
+				? {
+						start: { dateTime: patch.startIso, date: null },
+						end: { dateTime: patch.endIso, date: null },
+					}
+				: {}),
+			...(allDay
+				? {
+						start: { date: patch.startDate, dateTime: null },
+						end: { date: patch.endDate, dateTime: null },
+					}
+				: {}),
+			...extrasBody(patch),
+		},
+	});
+	return toCalendarEvent(res.data);
+}
+
+/** Deletes an event (a series id deletes every occurrence). */
+export async function deleteCalendarEvent(accountId: string, eventId: string) {
+	const calendar = await getCalendar(accountId);
+	await calendar.events.delete({
+		calendarId: "primary",
+		eventId,
+		sendUpdates: "all",
+	});
 }

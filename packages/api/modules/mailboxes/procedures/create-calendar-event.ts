@@ -7,6 +7,23 @@ import {
 } from "../lib/calendar-client";
 import { verifyMailboxOwnership } from "../lib/ownership";
 
+/** Location, reminder, repeat and colour — shared by create and update. */
+export const eventExtrasInput = {
+	location: z.string().max(500).optional(),
+	/** Minutes before start; null = the calendar's default reminder. */
+	reminderMinutes: z.number().int().min(0).max(40320).nullable().optional(),
+	repeat: z
+		.enum(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"])
+		.nullable()
+		.optional(),
+	/** Google Calendar colour id "1"–"11"; null = default. */
+	colorId: z
+		.string()
+		.regex(/^(?:[1-9]|1[01])$/)
+		.nullable()
+		.optional(),
+};
+
 const timedInput = z.object({
 	mailboxId: z.string(),
 	summary: z.string().min(1).max(300),
@@ -15,6 +32,7 @@ const timedInput = z.object({
 	endIso: z.string().datetime({ offset: true }),
 	attendees: z.array(z.string().email()).max(50).optional(),
 	description: z.string().max(4000).optional(),
+	...eventExtrasInput,
 });
 
 const allDayInput = z.object({
@@ -27,6 +45,7 @@ const allDayInput = z.object({
 	endDate: z.string().date(),
 	attendees: z.array(z.string().email()).max(50).optional(),
 	description: z.string().max(4000).optional(),
+	...eventExtrasInput,
 });
 
 /**
@@ -68,6 +87,12 @@ export const createCalendarEventProcedure = protectedProcedure
 							attendees: input.attendees,
 							description: input.description,
 						},
+				{
+					location: input.location,
+					reminderMinutes: input.reminderMinutes,
+					repeat: input.repeat,
+					colorId: input.colorId,
+				},
 			);
 
 			// GA4 engagement event: a plain calendar event was created from

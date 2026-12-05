@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/routing/routes.dart';
 import '../../models/payment_card.dart';
 import '../../shared/utils/format.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/state_views.dart';
 import '../mail/mail_providers.dart';
 import 'bills_providers.dart';
@@ -29,11 +28,8 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
   String? _paymentType;
   String _query = '';
 
-  BillFilters get _filters => BillFilters(
-    mailboxId: _mailboxId,
-    paymentType: _paymentType,
-    search: _query.isEmpty ? null : _query,
-  );
+  BillFilters get _filters =>
+      BillFilters(mailboxId: _mailboxId, paymentType: _paymentType, search: _query.isEmpty ? null : _query);
 
   @override
   void dispose() {
@@ -64,18 +60,16 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     return DefaultTabController(
       length: PaymentStatus.all.length,
       child: Scaffold(
-        drawer: const AppDrawer(selected: 'bills'),
         appBar: AppBar(
           title: const Text('Payments'),
           bottom: TabBar(
+            indicatorPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             isScrollable: true,
             tabAlignment: TabAlignment.start,
             tabs: [
               for (final s in PaymentStatus.all)
                 Tab(
-                  text: grouped == null
-                      ? PaymentStatus.label(s)
-                      : '${PaymentStatus.label(s)} (${grouped[s]!.length})',
+                  text: grouped == null ? PaymentStatus.label(s) : '${PaymentStatus.label(s)} (${grouped[s]!.length})',
                 ),
             ],
           ),
@@ -266,7 +260,8 @@ class _BillTile extends StatelessWidget {
                 onSelected: (s) => onMove(card, s),
                 itemBuilder: (_) => [
                   for (final s in PaymentStatus.all)
-                    if (s != card.kanbanStatus) PopupMenuItem(value: s, child: Text('Move to ${PaymentStatus.label(s)}')),
+                    if (s != card.kanbanStatus)
+                      PopupMenuItem(value: s, child: Text('Move to ${PaymentStatus.label(s)}')),
                 ],
               ),
             ],

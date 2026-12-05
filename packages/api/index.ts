@@ -20,6 +20,7 @@ import {
 	zoomWebhookLimiter,
 } from "./lib/rate-limit";
 import { startEmailClassificationPoller } from "./modules/mailboxes/lib/email-classification-poller";
+import { startGmailHistoryPoller } from "./modules/mailboxes/lib/gmail-history-poller";
 import { startImapSyncPoller } from "./modules/mailboxes/lib/imap-sync-poller";
 import { subscribeToMailbox } from "./modules/mailboxes/lib/inbox-notifier";
 import { startPaymentRepositionPoller } from "./modules/mailboxes/lib/payment-reposition-poller";
@@ -36,6 +37,7 @@ import { gmailWebhookHandler } from "./modules/mailboxes/webhooks/gmail";
 import { outlookWebhookHandler } from "./modules/mailboxes/webhooks/outlook";
 import { zoomWebhookHandler } from "./modules/mailboxes/webhooks/zoom";
 import { startTrialExpiryPoller } from "./modules/payments/lib/trial-expiry-poller";
+import { startCalendarReminderPoller } from "./modules/push/lib/calendar-reminders";
 import {
 	deleteTelegramWebhook,
 	setTelegramWebhook,
@@ -68,6 +70,13 @@ startWatchRenewalPoller();
 // Poll every connected IMAP/SMTP mailbox for new mail — generic IMAP has no
 // push/webhook equivalent to the two pollers above.
 startImapSyncPoller();
+
+// Pull Gmail changes (new mail, read state, blocked senders, rules) for
+// mailboxes without Pub/Sub push — otherwise rules would never run for them.
+startGmailHistoryPoller();
+
+// Push reminders for upcoming calendar events (users with push devices only).
+startCalendarReminderPoller();
 
 // Downgrade expired Pro trials back to the free plan on an in-process interval
 // so trial expiry works without an external cron trigger (essential for local dev).

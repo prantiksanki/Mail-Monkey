@@ -9,10 +9,7 @@
 /// emulator (app and browser) reaches the developer's machine — that keeps
 /// the Google OAuth redirect URI (`http://localhost:3000/...`) valid.
 abstract final class Env {
-  static const apiBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://localhost:3000',
-  );
+  static const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:3000');
 
   /// Custom URL scheme the backend redirects to after browser sign-in
   /// (must match packages/api/lib/mobile-auth.ts and the platform configs).
@@ -28,6 +25,16 @@ abstract final class Env {
   static const priceStarterYearly = String.fromEnvironment('PRICE_ID_STARTER_YEARLY');
   static const priceProMonthly = String.fromEnvironment('PRICE_ID_PRO_MONTHLY');
   static const priceProYearly = String.fromEnvironment('PRICE_ID_PRO_YEARLY');
+
+  /// Firebase app identifiers for new-email push notifications (public
+  /// client config from the Firebase console, not secrets). Leave them unset
+  /// and push is simply off in that build.
+  static const firebaseApiKey = String.fromEnvironment('FIREBASE_API_KEY');
+  static const firebaseProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
+  static const firebaseSenderId = String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID');
+  static const firebaseAndroidAppId = String.fromEnvironment('FIREBASE_ANDROID_APP_ID');
+  static const firebaseIosAppId = String.fromEnvironment('FIREBASE_IOS_APP_ID');
+  static const firebaseIosBundleId = String.fromEnvironment('FIREBASE_IOS_BUNDLE_ID');
 
   /// Resolves a stored avatar/photo path like the web's UserAvatar: absolute
   /// URLs pass through, storage paths go through `/image-proxy`.

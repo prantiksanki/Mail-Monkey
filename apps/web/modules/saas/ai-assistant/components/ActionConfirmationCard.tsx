@@ -2,14 +2,21 @@
 
 import { Button } from "@repo/ui/components/button";
 import {
+	ArchiveIcon,
 	CalendarIcon,
 	CheckIcon,
 	Loader2Icon,
+	ReplyIcon,
 	SendIcon,
 	Trash2Icon,
 	VideoIcon,
 	XIcon,
 } from "lucide-react";
+import {
+	type DraftEdit,
+	EDITABLE_DRAFT_TOOLS,
+	EmailDraftEditor,
+} from "./EmailDraftEditor";
 
 type ToolInput = Record<string, unknown>;
 
@@ -59,6 +66,14 @@ function summarize(toolName: string, input: ToolInput): string {
 			return "Permanently delete this email";
 		case "trashEmail":
 			return "Move this email to trash";
+		case "archiveEmails": {
+			const count = Array.isArray(input.emailIds)
+				? input.emailIds.length
+				: 0;
+			return `Archive ${count} email${count === 1 ? "" : "s"}`;
+		}
+		case "replyToEmail":
+			return `Reply in this conversation: "${String(input.body ?? "").slice(0, 160)}${String(input.body ?? "").length > 160 ? "…" : ""}"`;
 		case "createMeeting": {
 			const attendees = Array.isArray(input.attendees)
 				? (input.attendees as string[]).join(", ")
@@ -130,6 +145,10 @@ function iconFor(toolName: string) {
 		case "deleteEmail":
 		case "trashEmail":
 			return Trash2Icon;
+		case "archiveEmails":
+			return ArchiveIcon;
+		case "replyToEmail":
+			return ReplyIcon;
 		case "createMeeting":
 			return VideoIcon;
 		case "createCalendarEvent":
@@ -160,10 +179,32 @@ export function ActionConfirmationCard({
 	output?: unknown;
 	errorText?: string;
 	approved?: boolean;
-	onRespond: (approved: boolean) => void;
+	/** `edit` carries the user's changes to a drafted email, if any. */
+	onRespond: (approved: boolean, edit?: DraftEdit) => void;
 }) {
 	const Icon = iconFor(toolName);
-	const summary = summarize(toolName, input);
+	// Once sent, show what actually went out (the user may have edited it).
+	const shown =
+		output && typeof output === "object"
+			? { ...input, ...(output as ToolInput) }
+			: input;
+	const summary = summarize(toolName, shown);
+
+	if (state === "approval-requested" && EDITABLE_DRAFT_TOOLS.has(toolName)) {
+		return (
+			<EmailDraftEditor
+				toolName={toolName}
+				input={input}
+				scheduledLabel={
+					toolName === "scheduleEmail"
+						? formatDateTime(input.scheduledAt)
+						: undefined
+				}
+				onCancel={() => onRespond(false)}
+				onConfirm={(edit) => onRespond(true, edit)}
+			/>
+		);
+	}
 
 	if (state === "approval-requested") {
 		return (

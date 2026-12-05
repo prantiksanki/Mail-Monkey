@@ -16,6 +16,7 @@ import {
 	createScheduledEmail,
 	createSnoozedEmail,
 	deleteEmail,
+	findContactsByName,
 	findUnansweredThreads,
 	getActiveReminders,
 	getActiveSnoozedEmails,
@@ -71,9 +72,12 @@ import {
 	createZoomMeeting,
 } from "../../mailboxes/lib/zoom-client";
 import { resolveUserPlan } from "../../payments/lib/resolve-plan";
+import { closeUnansweredApprovals } from "../lib/unanswered-approvals";
 import {
+	applyDraftEdit,
 	applyLabelToEmailInput,
 	archiveEmailInput,
+	archiveEmailsInput,
 	buildSystemPrompt,
 	cancelReminderInput,
 	cancelScheduledEmailInput,
@@ -83,17 +87,20 @@ import {
 	createMeetingInput,
 	createReminderInput,
 	deleteEmailInput,
+	findContactInput,
 	findUnansweredInput,
 	getCalendarInput,
 	markEmailReadInput,
 	markEmailUnreadInput,
 	readEmailInput,
+	replyToEmailInput,
 	saveDraftInput,
 	scheduleEmailInput,
 	searchEmailsInput,
 	sendEmailInput,
 	sendSavedDraftInput,
 	snoozeEmailInput,
+	toolEditsInput,
 	trashEmailInput,
 } from "./inbox-assistant.prompt";
 
@@ -142,10 +149,14 @@ export const inboxAssistant = protectedProcedure
 			// the server's — otherwise relative dates can land on the wrong
 			// calendar day near midnight when the two differ.
 			timeZone: z.string().optional(),
+			// Edits the user made to a drafted email on its confirmation card
+			// (keyed by tool-call id), applied when that send is approved.
+			toolEdits: toolEditsInput,
 		}),
 	)
 	.handler(async ({ input, context }) => {
-		const { mailboxId, conversationId, messages, timeZone } = input;
+		const { mailboxId, conversationId, messages, timeZone, toolEdits } =
+			input;
 
 		// The assistant spends AI quota, so enforce the plan here and not only in
 		// the UI — a direct API call must not bypass the paywall.
@@ -229,17 +240,43 @@ export const inboxAssistant = protectedProcedure
 			}
 		}
 
+		// Server-side guard: only one unconfirmed archive per turn. Anything
+		// more must go through archiveEmails, which asks the user first.
+		let unconfirmedArchives = 0;
+
 		const response = streamText({
 			model: textModel,
 			system: buildSystemPrompt(new Date(), timeZone),
 			messages: await convertToModelMessages(
-				messages as unknown as UIMessage[],
+				closeUnansweredApprovals(messages as unknown as UIMessage[]),
 			),
 			// Allow a few tool round-trips (search → read → answer → cite) before
 			// forcing a final text answer.
 			stopWhen: stepCountIs(6),
 			tools: {
 				// ── Read-only data tools (server-executed) ──────────────────
+				findContact: tool({
+					description:
+						"Find a person's email address by name: the user's saved contacts first, then everyone they have exchanged email with (with how many emails and when last). Use before sending to a name.",
+					inputSchema: findContactInput,
+					execute: async ({ name }) => {
+						const matches = await findContactsByName(
+							context.user.id,
+							mailboxId,
+							name,
+						);
+						return {
+							matches: matches.map((m) => ({
+								name: m.name,
+								email: m.email,
+								source: m.source,
+								emailCount: m.emailCount,
+								lastEmailAt:
+									m.lastEmailAt?.toISOString() ?? null,
+							})),
+						};
+					},
+				}),
 				searchEmails: tool({
 					description:
 						"Search or list the user's emails. Returns lightweight summaries (no bodies); use readEmail for full content. Each summary's id is what you pass to citeEmails.",
@@ -498,9 +535,16 @@ export const inboxAssistant = protectedProcedure
 				// runs once the user approves.
 				archiveEmail: tool({
 					description:
-						"Archive an email (remove it from the inbox). Reversible — runs immediately, no confirmation needed.",
+						"Archive ONE email (remove it from the inbox). Reversible — runs immediately. For two or more emails use archiveEmails instead.",
 					inputSchema: archiveEmailInput,
 					execute: async ({ emailId }) => {
+						unconfirmedArchives++;
+						if (unconfirmedArchives > 1) {
+							return {
+								success: false,
+								error: "Bulk archiving needs the user's confirmation — call archiveEmails with all the email ids instead.",
+							};
+						}
 						await getMailProvider(mailbox.provider).archive(
 							mailbox.accountId,
 							emailId,
@@ -821,7 +865,11 @@ export const inboxAssistant = protectedProcedure
 						"Send an email now. IRREVERSIBLE — the user will see a confirmation card before this actually sends; call this once you have a resolved recipient, subject and body.",
 					inputSchema: sendEmailInput,
 					needsApproval: true,
-					execute: async ({ to, cc, bcc, subject, body }) => {
+					execute: async (draft, { toolCallId }) => {
+						const { to, cc, bcc, subject, body } = applyDraftEdit(
+							draft,
+							toolEdits?.[toolCallId],
+						);
 						const { messageId } = await sendEmailForMailbox(
 							mailbox.provider,
 							{
@@ -834,7 +882,87 @@ export const inboxAssistant = protectedProcedure
 								body,
 							},
 						);
-						return { success: true, messageId };
+						return { success: true, messageId, to, subject, body };
+					},
+				}),
+				archiveEmails: tool({
+					description:
+						"Archive several emails at once. The user sees a confirmation card listing the batch before anything is archived.",
+					inputSchema: archiveEmailsInput,
+					needsApproval: true,
+					execute: async ({ emailIds }) => {
+						const provider = getMailProvider(mailbox.provider);
+						let archived = 0;
+						const failed: string[] = [];
+						for (const emailId of emailIds) {
+							const localEmail = await getEmailById(
+								mailboxId,
+								emailId,
+							);
+							// Only act on mail that belongs to this mailbox.
+							if (!localEmail) {
+								failed.push(emailId);
+								continue;
+							}
+							try {
+								await provider.archive(
+									mailbox.accountId,
+									emailId,
+								);
+								await updateEmailLabels(
+									emailId,
+									localEmail.labelIds.filter(
+										(l) => l !== "INBOX",
+									),
+								);
+								archived++;
+							} catch {
+								failed.push(emailId);
+							}
+						}
+						return {
+							success: failed.length === 0,
+							archived,
+							failed,
+						};
+					},
+				}),
+				replyToEmail: tool({
+					description:
+						"Reply to a received email inside its original conversation thread. IRREVERSIBLE — the user sees a confirmation card with the reply before it is sent.",
+					inputSchema: replyToEmailInput,
+					needsApproval: true,
+					execute: async (draft, { toolCallId }) => {
+						const { emailId, body } = applyDraftEdit(
+							draft,
+							toolEdits?.[toolCallId],
+						);
+						const localEmail = await getEmailById(
+							mailboxId,
+							emailId,
+						);
+						if (!localEmail) {
+							return {
+								success: false,
+								error: "Email not found in this mailbox.",
+							};
+						}
+						const provider = getMailProvider(mailbox.provider);
+						const original = await provider.getParsedMessage(
+							mailbox.accountId,
+							emailId,
+						);
+						await provider.reply(
+							mailbox.accountId,
+							original,
+							body,
+							mailbox.email,
+						);
+						return {
+							success: true,
+							threadId: localEmail.threadId,
+							body,
+						};
 					},
 				}),
 				sendSavedDraft: tool({
@@ -869,14 +997,9 @@ export const inboxAssistant = protectedProcedure
 						"Schedule an email to send later at an absolute time. IRREVERSIBLE once due — the user will see a confirmation card before this is queued.",
 					inputSchema: scheduleEmailInput,
 					needsApproval: true,
-					execute: async ({
-						to,
-						cc,
-						bcc,
-						subject,
-						body,
-						scheduledAt,
-					}) => {
+					execute: async (draft, { toolCallId }) => {
+						const { to, cc, bcc, subject, body, scheduledAt } =
+							applyDraftEdit(draft, toolEdits?.[toolCallId]);
 						const at = new Date(scheduledAt);
 						if (at.getTime() <= Date.now() - 60_000) {
 							return {
@@ -897,6 +1020,9 @@ export const inboxAssistant = protectedProcedure
 							success: true as const,
 							id: scheduled.id,
 							scheduledAt: scheduled.scheduledAt.toISOString(),
+							to,
+							subject,
+							body,
 						};
 					},
 				}),

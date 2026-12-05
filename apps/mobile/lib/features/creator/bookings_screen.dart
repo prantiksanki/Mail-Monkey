@@ -4,7 +4,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/creator.dart';
 import '../../shared/utils/format.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/state_views.dart';
 import '../settings/settings_providers.dart';
 
@@ -70,7 +69,6 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      drawer: const AppDrawer(selected: 'bookings'),
       appBar: AppBar(title: const Text('Bookings')),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(bookingsProvider.future),

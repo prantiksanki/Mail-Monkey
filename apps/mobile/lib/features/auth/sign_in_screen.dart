@@ -5,6 +5,10 @@ import '../../shared/widgets/brand_logo.dart';
 import '../../shared/widgets/state_views.dart';
 import 'auth_controller.dart';
 import 'data/auth_repository.dart';
+import '../../shared/widgets/glass.dart';
+import '../../shared/widgets/glass_button.dart';
+import '../../shared/widgets/waves_background.dart';
+import 'google_logo.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
@@ -35,76 +39,79 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const BrandLogo(height: 96),
-                  const SizedBox(height: 40),
-                  Text(
-                    'Welcome back.',
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: WavesBackground(veil: 0.22)),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: GlassSurface(
+                    radius: 36,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 36, 22, 28),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const BrandLogo(height: 96),
+                          const SizedBox(height: 32),
+                          Text(
+                            'Welcome back.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 28),
+                          GlassButton(
+                            onPressed: _busy == null ? () => _signIn(SignInProvider.google) : null,
+                            icon: _busy == SignInProvider.google ? const _Spinner() : const GoogleLogo(),
+                            label: 'Continue with Google',
+                          ),
+                          const SizedBox(height: 16),
+                          GlassButton(
+                            onPressed: _busy == null ? () => _signIn(SignInProvider.microsoft) : null,
+                            icon: _busy == SignInProvider.microsoft ? const _Spinner() : const _MicrosoftLogo(),
+                            label: 'Continue with Microsoft',
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Your rules have been running quietly while you were gone.',
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  FilledButton.icon(
-                    onPressed: _busy == null
-                        ? () => _signIn(SignInProvider.google)
-                        : null,
-                    icon: _busy == SignInProvider.google
-                        ? const _Spinner()
-                        : const Icon(Icons.g_mobiledata, size: 28),
-                    label: const Text('Continue with Google'),
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: _busy == null
-                        ? () => _signIn(SignInProvider.microsoft)
-                        : null,
-                    icon: _busy == SignInProvider.microsoft
-                        ? const _Spinner()
-                        : const Icon(Icons.window_outlined),
-                    label: const Text('Continue with Microsoft'),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Sign-in opens in your browser so your Google or Microsoft '
-                    'password is never shared with the app.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
+}
+
+/// Microsoft's four squares.
+class _MicrosoftLogo extends StatelessWidget {
+  const _MicrosoftLogo();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.square(
+    dimension: 20,
+    child: Wrap(
+      spacing: 2,
+      runSpacing: 2,
+      children: [
+        ColoredBox(color: Color(0xFFF25022), child: SizedBox.square(dimension: 9)),
+        ColoredBox(color: Color(0xFF7FBA00), child: SizedBox.square(dimension: 9)),
+        ColoredBox(color: Color(0xFF00A4EF), child: SizedBox.square(dimension: 9)),
+        ColoredBox(color: Color(0xFFFFB900), child: SizedBox.square(dimension: 9)),
+      ],
+    ),
+  );
 }
 
 class _Spinner extends StatelessWidget {
   const _Spinner();
 
   @override
-  Widget build(BuildContext context) => const SizedBox(
-    width: 20,
-    height: 20,
-    child: CircularProgressIndicator(strokeWidth: 2),
-  );
+  Widget build(BuildContext context) =>
+      const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2));
 }

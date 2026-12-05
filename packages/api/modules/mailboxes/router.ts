@@ -41,6 +41,8 @@ import { listScheduledEmails } from "./procedures/list-scheduled-emails";
 import { listSnoozedEmails } from "./procedures/list-snoozed-emails";
 import { markReadMessage } from "./procedures/mark-read-message";
 import { markUnreadMessage } from "./procedures/mark-unread-message";
+import { replyToMessage } from "./procedures/reply-to-message";
+import { listRuleLibrary, setRuleLibraryRule } from "./procedures/rule-library";
 import { saveDraft } from "./procedures/save-draft";
 import { scheduleEmail } from "./procedures/schedule-email";
 import { sendDraftProcedure } from "./procedures/send-draft";
@@ -54,6 +56,10 @@ import { syncStatus } from "./procedures/sync-status";
 import { testRule } from "./procedures/test-rule";
 import { toggleRule } from "./procedures/toggle-rule";
 import { trashMessage } from "./procedures/trash-message";
+import {
+	deleteCalendarEventProcedure,
+	updateCalendarEventProcedure,
+} from "./procedures/update-calendar-event";
 import { updateRule } from "./procedures/update-rule";
 import { verifyImapMailbox } from "./procedures/verify-imap-mailbox";
 
@@ -72,6 +78,10 @@ export const mailboxesRouter = {
 		compile: compileRules,
 		test: testRule,
 		applyRecent: applyRulesToRecent,
+		library: {
+			list: listRuleLibrary,
+			set: setRuleLibraryRule,
+		},
 		backfill: {
 			start: startRuleBackfill,
 			advance: advanceRuleBackfill,
@@ -101,6 +111,8 @@ export const mailboxesRouter = {
 		events: getCalendarEvents,
 		createMeeting: createMeeting,
 		createEvent: createCalendarEventProcedure,
+		updateEvent: updateCalendarEventProcedure,
+		deleteEvent: deleteCalendarEventProcedure,
 	},
 	reminders: {
 		create: createReminderProcedure,
@@ -113,6 +125,7 @@ export const mailboxesRouter = {
 		get: getInboxMessage,
 		headers: getMessageHeaders,
 		send: sendEmail,
+		reply: replyToMessage,
 		sendWithUndo: sendWithUndo,
 		schedule: scheduleEmail,
 		listScheduled: listScheduledEmails,

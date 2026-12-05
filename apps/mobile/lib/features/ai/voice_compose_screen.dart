@@ -66,9 +66,9 @@ class _VoiceComposeScreenState extends ConsumerState<VoiceComposeScreen> {
       return;
     }
     final dir = await getTemporaryDirectory();
-    _path = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    _path = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.wav';
     await _recorder.start(
-      const RecordConfig(numChannels: 1, bitRate: 64000),
+      const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1),
       path: _path!,
     );
     setState(() {
@@ -92,7 +92,7 @@ class _VoiceComposeScreenState extends ConsumerState<VoiceComposeScreen> {
     setState(() => _phase = _Phase.transcribing);
     try {
       final bytes = await File(path).readAsBytes();
-      final text = await ref.read(aiServiceProvider).transcribe(bytes, mediaType: 'audio/mp4');
+      final text = await ref.read(aiServiceProvider).transcribe(bytes, mediaType: 'audio/wav');
       if (!mounted) return;
       if (text.trim().isEmpty) {
         showMessage(context, "We couldn't hear anything. Try again.", error: true);

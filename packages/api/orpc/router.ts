@@ -4,12 +4,14 @@ import { aiRouter } from "../modules/ai/router";
 import { analyticsRouter } from "../modules/analytics/router";
 import { contactRouter } from "../modules/contact/router";
 import { creatorProfilesRouter } from "../modules/creator-profiles/router";
+import { directoryRouter } from "../modules/directory/router";
 import { mailboxesRouter } from "../modules/mailboxes/router";
 import { newsletterRouter } from "../modules/newsletter/router";
 import { notificationsRouter } from "../modules/notifications/router";
 import { organizationsRouter } from "../modules/organizations/router";
 import { paymentTrackingRouter } from "../modules/payment-tracking/router";
 import { paymentsRouter } from "../modules/payments/router";
+import { pushRouter } from "../modules/push/router";
 import { telemetryRouter } from "../modules/telemetry/router";
 import { usersRouter } from "../modules/users/router";
 import { publicProcedure } from "./procedures";
@@ -26,6 +28,8 @@ export const router = publicProcedure.router({
 	paymentTracking: paymentTrackingRouter,
 	ai: aiRouter,
 	mailboxes: mailboxesRouter,
+	directory: directoryRouter,
+	push: pushRouter,
 	notifications: notificationsRouter,
 	telemetry: telemetryRouter,
 });

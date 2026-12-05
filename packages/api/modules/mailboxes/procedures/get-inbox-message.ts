@@ -1,4 +1,4 @@
-import { getEmailById } from "@repo/database";
+import { getEmailById, updateEmailBody } from "@repo/database";
 import { z } from "zod";
 import { protectedProcedure } from "../../../orpc/procedures";
 import { parseGmailMessage } from "../lib/email-parser";
@@ -28,6 +28,48 @@ export const getInboxMessage = protectedProcedure
 
 		// Try local DB first — fast and avoids Gmail quota
 		const local = await getEmailById(mailbox.id, input.messageId);
+		if (local && mailbox.provider === "GOOGLE") {
+			// Opening an email shows all of it: older copies were stored by a
+			// parser that kept only the first body part, so read the full
+			// message from Gmail and refresh the stored copy. Stored copy is
+			// the fallback if Gmail is unreachable.
+			try {
+				const parsed = parseGmailMessage(
+					(await getMessage(
+						mailbox.accountId,
+						local.id,
+						"full",
+					)) as Parameters<typeof parseGmailMessage>[0],
+				);
+				if (
+					parsed.bodyHtml !== local.bodyHtml ||
+					parsed.bodyText !== local.bodyText
+				) {
+					await updateEmailBody(local.id, {
+						bodyHtml: parsed.bodyHtml,
+						bodyText: parsed.bodyText,
+					});
+				}
+				return {
+					id: local.id,
+					threadId: local.threadId,
+					from: parsed.from || local.from,
+					fromEmail: parsed.fromEmail || local.fromEmail,
+					to: parsed.to || local.to,
+					toEmail: parsed.toEmail,
+					subject: parsed.subject || local.subject,
+					snippet: local.snippet,
+					bodyText: parsed.bodyText,
+					bodyHtml: parsed.bodyHtml,
+					date: local.internalDate.toISOString(),
+					labelIds: local.labelIds,
+					isUnread: local.isUnread,
+					headers: parsed.headers,
+				};
+			} catch {
+				// Fall through to the stored copy.
+			}
+		}
 		if (local) {
 			return {
 				id: local.id,

@@ -45,7 +45,15 @@ for the native mobile app`):
    ```bash
    adb reverse tcp:3000 tcp:3000
    ```
-3. Run the app:
+3. For voice input with live text, start the voice relay in a second terminal at
+   the repo root (needs `SARVAM_API_KEY`) and forward its port too. On the
+   emulator, also let it hear your computer's microphone:
+   ```bash
+   pnpm dev:voice
+   adb reverse tcp:3001 tcp:3001
+   adb emu avd hostmicon
+   ```
+4. Run the app:
    ```bash
    cd apps/mobile
    flutter pub get

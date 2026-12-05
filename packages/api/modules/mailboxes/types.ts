@@ -28,6 +28,12 @@ export const RuleStaticConditionSchema = z.object({
 	from: z.string().nullish(),
 	to: z.string().nullish(),
 	subject: z.string().nullish(),
+	/**
+	 * Matches when the sender is any of these addresses or domains
+	 * ("name@acme.com", "@acme.com" or "acme.com"). Used by library rules the
+	 * user configures with their own contacts (VIPs, clients).
+	 */
+	fromAny: z.array(z.string().max(254)).max(200).nullish(),
 });
 
 export const RuleConditionSchema = z.object({

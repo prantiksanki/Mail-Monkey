@@ -1,5 +1,5 @@
 import { logger } from "@repo/logs";
-import { renewExpiringWatches } from "./watch-manager";
+import { ensureGmailWatches, renewExpiringWatches } from "./watch-manager";
 
 const POLL_INTERVAL_MS = 6 * 60 * 60 * 1000; // every 6 hours
 
@@ -25,13 +25,18 @@ declare global {
  * Guarded via globalThis so dev hot-reload doesn't stack multiple intervals.
  */
 export function startWatchRenewalPoller() {
-	if (globalThis.__watchRenewalPoller) {
+	if (
+		globalThis.__watchRenewalPoller ||
+		process.env.NEXT_PHASE === "phase-production-build"
+	) {
 		return;
 	}
 
 	const tick = async () => {
 		try {
 			await renewExpiringWatches();
+			// New Gmail mailboxes get push (Pub/Sub) automatically once configured.
+			await ensureGmailWatches();
 		} catch (error) {
 			logger.error("Watch renewal poller failed", {
 				error: error instanceof Error ? error.message : String(error),

@@ -103,3 +103,39 @@ export async function getDashboardSummary(
 		topSenders,
 	};
 }
+
+/**
+ * Emails received on each of the last `days` calendar days, oldest first,
+ * ending today. `tzOffsetMinutes` is the viewer's offset from UTC (IST is 330),
+ * so a day starts at their midnight.
+ */
+export async function getEmailsReceivedByDay(
+	mailboxId: string,
+	tzOffsetMinutes = 0,
+	days = 60,
+	now = new Date(),
+): Promise<{ date: string; count: number }[]> {
+	const dayMs = 24 * 60 * 60 * 1000;
+	const offsetMs = tzOffsetMinutes * 60 * 1000;
+	const dayNumber = (time: number) => Math.floor((time + offsetMs) / dayMs);
+	const first = dayNumber(now.getTime()) - (days - 1);
+	const emails = await db.email.findMany({
+		where: {
+			mailboxId,
+			internalDate: { gte: new Date(first * dayMs - offsetMs) },
+			NOT: { labelIds: { hasSome: ["SENT", "DRAFT", "TRASH", "SPAM"] } },
+		},
+		select: { internalDate: true },
+	});
+	const counts = new Array<number>(days).fill(0);
+	for (const email of emails) {
+		const index = dayNumber(email.internalDate.getTime()) - first;
+		if (index >= 0 && index < days) {
+			counts[index] += 1;
+		}
+	}
+	return counts.map((count, index) => ({
+		date: new Date((first + index) * dayMs).toISOString().slice(0, 10),
+		count,
+	}));
+}

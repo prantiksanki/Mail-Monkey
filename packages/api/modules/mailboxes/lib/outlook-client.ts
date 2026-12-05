@@ -118,7 +118,9 @@ async function graphRequest<T>(
 	if (res.status === 204) {
 		return undefined as unknown as T;
 	}
-	return res.json() as Promise<T>;
+	// sendMail / send answer 202 with an empty body.
+	const text = await res.text();
+	return (text ? JSON.parse(text) : undefined) as T;
 }
 
 // --- User Profile ---
@@ -560,4 +562,137 @@ export function classifyTeamsMeetingError(
 		return { status: "needsReconnect" };
 	}
 	return { status: "error", message };
+}
+
+/** Graph accepts files up to ~3 MB in one request; larger ones use an upload session. */
+const GRAPH_INLINE_ATTACHMENT_LIMIT = 3 * 1024 * 1024;
+/** Upload-session chunks must be multiples of 320 KiB. */
+const GRAPH_UPLOAD_CHUNK = 12 * 320 * 1024;
+
+export interface OutlookAttachment {
+	filename: string;
+	mimeType: string;
+	content: Buffer;
+}
+
+/** Adds files to a draft message (inline for small, upload session for big). */
+async function addOutlookAttachments(
+	accountId: string,
+	messageId: string,
+	attachments: OutlookAttachment[],
+) {
+	for (const a of attachments) {
+		if (a.content.length <= GRAPH_INLINE_ATTACHMENT_LIMIT) {
+			await graphRequest(
+				accountId,
+				`/me/messages/${messageId}/attachments`,
+				{
+					method: "POST",
+					body: JSON.stringify({
+						"@odata.type": "#microsoft.graph.fileAttachment",
+						name: a.filename,
+						contentType: a.mimeType,
+						contentBytes: a.content.toString("base64"),
+					}),
+				},
+			);
+			continue;
+		}
+		const session = await graphRequest<{ uploadUrl: string }>(
+			accountId,
+			`/me/messages/${messageId}/attachments/createUploadSession`,
+			{
+				method: "POST",
+				body: JSON.stringify({
+					AttachmentItem: {
+						attachmentType: "file",
+						name: a.filename,
+						size: a.content.length,
+						contentType: a.mimeType,
+					},
+				}),
+			},
+		);
+		// The upload URL is pre-authorized: no Authorization header.
+		for (
+			let start = 0;
+			start < a.content.length;
+			start += GRAPH_UPLOAD_CHUNK
+		) {
+			const chunk = a.content.subarray(start, start + GRAPH_UPLOAD_CHUNK);
+			const res = await fetch(session.uploadUrl, {
+				method: "PUT",
+				headers: {
+					"Content-Length": String(chunk.length),
+					"Content-Range": `bytes ${start}-${start + chunk.length - 1}/${a.content.length}`,
+				},
+				body: new Uint8Array(chunk),
+			});
+			if (!res.ok) {
+				throw new Error(
+					`Outlook attachment upload failed (${res.status}) for ${a.filename}`,
+				);
+			}
+		}
+	}
+}
+
+/** A new email with attachments: draft → attach → send (keeps a Sent copy). */
+export async function sendOutlookMessageWithAttachments(
+	accountId: string,
+	payload: {
+		to: string;
+		subject: string;
+		body: string;
+		cc?: string;
+		bcc?: string;
+		isHtml?: boolean;
+	},
+	attachments: OutlookAttachment[],
+) {
+	const recipients = (list?: string) =>
+		(list ?? "")
+			.split(",")
+			.map((a) => a.trim())
+			.filter(Boolean)
+			.map(makeRecipient);
+	const draft = await graphRequest<{ id: string }>(
+		accountId,
+		"/me/messages",
+		{
+			method: "POST",
+			body: JSON.stringify({
+				subject: payload.subject,
+				body: {
+					contentType: payload.isHtml ? "HTML" : "Text",
+					content: payload.body,
+				},
+				toRecipients: recipients(payload.to),
+				ccRecipients: recipients(payload.cc),
+				bccRecipients: recipients(payload.bcc),
+			}),
+		},
+	);
+	await addOutlookAttachments(accountId, draft.id, attachments);
+	await graphRequest<void>(accountId, `/me/messages/${draft.id}/send`, {
+		method: "POST",
+	});
+}
+
+/** A reply in the original Outlook conversation, with attachments. */
+export async function replyToOutlookMessageWithAttachments(
+	accountId: string,
+	messageId: string,
+	comment: string,
+	attachments: OutlookAttachment[],
+) {
+	const draft = await graphRequest<{ id: string }>(
+		accountId,
+		`/me/messages/${messageId}/createReply`,
+		{ method: "POST", body: JSON.stringify({ comment }) },
+	);
+	await addOutlookAttachments(accountId, draft.id, attachments);
+	await graphRequest<void>(accountId, `/me/messages/${draft.id}/send`, {
+		method: "POST",
+	});
 }

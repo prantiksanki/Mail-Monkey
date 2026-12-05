@@ -36,6 +36,8 @@ const _toolLabels = {
   'listReminders': 'Checking reminders',
   'cancelReminder': 'Cancel reminder',
   'sendEmail': 'Send email',
+  'replyToEmail': 'Reply in this thread',
+  'archiveEmails': 'Archive emails',
   'sendSavedDraft': 'Send draft',
   'scheduleEmail': 'Schedule email',
   'deleteEmail': 'Delete email permanently',

@@ -8,7 +8,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/env.dart';
 import '../../models/creator.dart';
 import '../../models/json.dart';
-import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/state_views.dart';
 import '../auth/auth_controller.dart';
 import '../settings/settings_providers.dart';
@@ -16,7 +15,13 @@ import '../settings/settings_providers.dart';
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const _fonts = {'inter': 'Inter', 'serif': 'Georgia', 'rounded': 'Rounded', 'mono': 'Mono'};
 const _buttonStyles = {'fill': 'Fill', 'outline': 'Outline', 'soft': 'Soft'};
-const _wallpapers = {'fill': 'Fill', 'gradient': 'Gradient', 'blur': 'Blur', 'pattern': 'Pattern', 'background': 'Background'};
+const _wallpapers = {
+  'fill': 'Fill',
+  'gradient': 'Gradient',
+  'blur': 'Blur',
+  'pattern': 'Pattern',
+  'background': 'Background',
+};
 const _patterns = {'noise': 'Noise', 'grid': 'Grid', 'blob': 'Blob', 'dots': 'Dots'};
 const _backgrounds = [
   'sunset', 'ocean', 'forest', 'candy', 'midnight', 'peach', 'prism', 'lava', 'plasma', 'pulse', 'vortex', //
@@ -43,7 +48,10 @@ class MyPageScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(creatorProfileProvider);
     return profile.when(
-      loading: () => Scaffold(appBar: AppBar(title: const Text('My Page')), body: const Center(child: CircularProgressIndicator())),
+      loading: () => Scaffold(
+        appBar: AppBar(title: const Text('My Page')),
+        body: const Center(child: CircularProgressIndicator()),
+      ),
       error: (e, _) => Scaffold(
         appBar: AppBar(title: const Text('My Page')),
         body: ErrorView(error: e, onRetry: () => ref.invalidate(creatorProfileProvider)),
@@ -182,7 +190,6 @@ class _EditorState extends ConsumerState<_Editor> {
     return DefaultTabController(
       length: 4,
       child: Scaffold(
-        drawer: const AppDrawer(selected: 'my-page'),
         appBar: AppBar(
           title: const Text('My Page'),
           actions: [
@@ -204,7 +211,13 @@ class _EditorState extends ConsumerState<_Editor> {
             TextButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving…' : 'Save')),
           ],
           bottom: const TabBar(
-            tabs: [Tab(text: 'Profile'), Tab(text: 'Links'), Tab(text: 'Booking'), Tab(text: 'Design')],
+            indicatorPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            tabs: [
+              Tab(text: 'Profile'),
+              Tab(text: 'Links'),
+              Tab(text: 'Booking'),
+              Tab(text: 'Design'),
+            ],
           ),
         ),
         body: TabBarView(children: [_profileTab(), _linksTab(), _bookingTab(), _designTab()]),
@@ -308,15 +321,15 @@ class _EditorState extends ConsumerState<_Editor> {
           spacing: 8,
           children: [
             OutlinedButton.icon(
-              onPressed: () => setState(() => _links = [..._links, const ProfileLink(label: '', url: '', platform: 'website')]),
+              onPressed: () =>
+                  setState(() => _links = [..._links, const ProfileLink(label: '', url: '', platform: 'website')]),
               icon: const Icon(Icons.add_link),
               label: const Text('Add link'),
             ),
             if (!_links.any((l) => l.isContactForm))
               OutlinedButton.icon(
-                onPressed: () => setState(
-                  () => _links = [..._links, const ProfileLink(label: 'Contact me', type: 'contact-form')],
-                ),
+                onPressed: () =>
+                    setState(() => _links = [..._links, const ProfileLink(label: 'Contact me', type: 'contact-form')]),
                 icon: const Icon(Icons.mail_outline),
                 label: const Text('Add contact form'),
               ),
@@ -429,7 +442,13 @@ class _EditorState extends ConsumerState<_Editor> {
 }
 
 class _LinkEditor extends StatelessWidget {
-  const _LinkEditor({super.key, required this.link, required this.onChanged, required this.onRemove, required this.onMove});
+  const _LinkEditor({
+    super.key,
+    required this.link,
+    required this.onChanged,
+    required this.onRemove,
+    required this.onMove,
+  });
 
   final ProfileLink link;
   final ValueChanged<ProfileLink> onChanged;
@@ -488,7 +507,10 @@ class _LinkEditor extends StatelessWidget {
                         decoration: const InputDecoration(labelText: 'Platform', isDense: true),
                         items: [
                           for (final p in linkPlatforms)
-                            DropdownMenuItem(value: p, child: Text(p == 'x' ? 'X' : p[0].toUpperCase() + p.substring(1))),
+                            DropdownMenuItem(
+                              value: p,
+                              child: Text(p == 'x' ? 'X' : p[0].toUpperCase() + p.substring(1)),
+                            ),
                         ],
                         onChanged: (v) => update(current.copyWith(platform: v)),
                       ),

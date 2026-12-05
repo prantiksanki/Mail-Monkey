@@ -13,6 +13,7 @@ import {
 	listOutlookInboxMessages,
 	moveOutlookMessage,
 	replyToOutlookMessage,
+	replyToOutlookMessageWithAttachments,
 	updateOutlookMessage,
 } from "./outlook-client";
 import { parseOutlookMessage } from "./outlook-parser";
@@ -103,7 +104,16 @@ export const outlookProvider: MailProvider = {
 		await moveOutlookMessage(accountId, messageId, "JunkEmail");
 	},
 
-	async reply(accountId, email, content) {
+	async reply(accountId, email, content, _mailboxEmail, attachments) {
+		if (attachments?.length) {
+			await replyToOutlookMessageWithAttachments(
+				accountId,
+				email.id,
+				content,
+				attachments,
+			);
+			return;
+		}
 		await replyToOutlookMessage(accountId, email.id, content);
 	},
 

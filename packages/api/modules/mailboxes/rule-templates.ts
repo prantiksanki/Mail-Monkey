@@ -17,6 +17,15 @@ export interface RuleTemplate {
 	rule: CreateRuleInput & { enabled: true };
 	starter?: boolean;
 	popular?: boolean;
+	/**
+	 * The rule matches only senders the user lists (no AI guessing): it can't
+	 * be turned on until at least one address or domain is entered.
+	 */
+	needsSenders?: {
+		/** What to ask for, e.g. "VIP email addresses or domains". */
+		label: string;
+		help: string;
+	};
 }
 
 export const RULE_TEMPLATE_CATEGORIES = [
@@ -132,6 +141,10 @@ export const RULE_TEMPLATES: RuleTemplate[] = [
 			enabled: true,
 		},
 		popular: true,
+		needsSenders: {
+			label: "VIP email addresses or domains",
+			help: "Emails from these senders get the VIP label. Add people (ceo@company.com) or whole domains (@company.com).",
+		},
 	},
 	{
 		id: "urgent-alerts",
@@ -182,6 +195,10 @@ export const RULE_TEMPLATES: RuleTemplate[] = [
 			},
 			actions: [{ type: "LABEL", fields: { label: "Clients" } }],
 			enabled: true,
+		},
+		needsSenders: {
+			label: "Client email addresses or domains",
+			help: "Emails from these senders get the Clients label. Add contacts (anna@client.com) or whole domains (@client.com).",
 		},
 	},
 	{

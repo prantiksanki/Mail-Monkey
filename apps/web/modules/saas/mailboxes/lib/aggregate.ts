@@ -23,6 +23,7 @@ export function mergeDashboardSummaries(
 
 	const categoryTotals = new Map<string, number>();
 	const senderTotals = new Map<string, { from: string; count: number }>();
+	const receivedTotals = new Map<string, number>();
 	let categorizedTotal = 0;
 	let uncategorizedCount = 0;
 	let priorityCount = 0;
@@ -44,6 +45,12 @@ export function mergeDashboardSummaries(
 				(categoryTotals.get(c.category) ?? 0) + c.count,
 			);
 		}
+		for (const day of s.receivedByDay) {
+			receivedTotals.set(
+				day.date,
+				(receivedTotals.get(day.date) ?? 0) + day.count,
+			);
+		}
 		for (const sender of s.topSenders) {
 			const existing = senderTotals.get(sender.fromEmail);
 			senderTotals.set(sender.fromEmail, {
@@ -62,6 +69,9 @@ export function mergeDashboardSummaries(
 				);
 
 	return {
+		receivedByDay: Array.from(receivedTotals.entries())
+			.map(([date, count]) => ({ date, count }))
+			.sort((a, b) => a.date.localeCompare(b.date)),
 		inboxZeroPercent,
 		priorityCount,
 		categorizedTotal,

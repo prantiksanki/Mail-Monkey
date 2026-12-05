@@ -1,13 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/push/push_service.dart';
+
 import '../../core/providers.dart';
 import '../../models/session.dart';
 import 'data/auth_repository.dart';
 
 /// Signed-in session (null = signed out). Loading while the stored token is
 /// validated at startup.
-final authControllerProvider =
-    AsyncNotifierProvider<AuthController, AppSession?>(AuthController.new);
+final authControllerProvider = AsyncNotifierProvider<AuthController, AppSession?>(AuthController.new);
 
 class AuthController extends AsyncNotifier<AppSession?> {
   AuthRepository get _repo => ref.read(authRepositoryProvider);
@@ -38,6 +39,8 @@ class AuthController extends AsyncNotifier<AppSession?> {
   }
 
   Future<void> signOut() async {
+    // Stop this phone receiving the account's mail before the session ends.
+    await ref.read(pushServiceProvider).stop();
     await _repo.signOut();
     state = const AsyncData(null);
   }
