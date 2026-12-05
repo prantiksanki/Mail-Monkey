@@ -31,7 +31,8 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
   final _scroll = ScrollController();
   Timer? _debounce;
   String _query = '';
-  String _filter = 'all';
+  // Opens on Inbox; "All" also shows archived and sent conversations.
+  String _filter = 'inbox';
 
   @override
   void initState() {
@@ -52,6 +53,8 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
     _scroll.dispose();
     super.dispose();
   }
+
+  bool get _isMainView => _filter == 'all' || _filter == 'inbox';
 
   ConversationsKey? _key() {
     final mailbox = ref.read(selectedMailboxProvider);
@@ -74,10 +77,7 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
     final mailbox = ref.watch(selectedMailboxProvider);
     final mailboxes = ref.watch(mailboxesProvider);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Chats'),
-        actions: const [_FoldersMenu(), _ProfileMenu(), SizedBox(width: 8)],
-      ),
+      appBar: AppBar(title: const Text('Chats'), actions: const [_FoldersMenu(), _ProfileMenu(), SizedBox(width: 8)]),
       floatingActionButton: mailbox == null
           ? null
           : FloatingActionButton(
@@ -125,55 +125,57 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
 
   Widget _list(String mailboxId) {
     final key = (mailboxId: mailboxId, search: _query, filter: _filter);
-    return ref.watch(conversationsProvider(key)).when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(conversationsProvider(key))),
-      data: (state) => RefreshIndicator(
-        onRefresh: () => _refresh(mailboxId),
-        child: state.items.isEmpty
-            ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: [
-                  const SizedBox(height: 80),
-                  EmptyView(
-                    icon: Icons.forum_outlined,
-                    title: _query.isNotEmpty
-                        ? 'No matches'
-                        : (_filter == 'all' ? 'No conversations yet' : 'Nothing in this category'),
-                    message: _query.isNotEmpty
-                        ? 'Try another name or address.'
-                        : (_filter == 'all'
-                              ? 'Your email will appear here, grouped by who it\'s from.'
-                              : 'Conversations show up here as matching mail arrives.'),
-                  ),
-                ],
-              )
-            : ListView.separated(
-                controller: _scroll,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.only(bottom: 88), // clear of the FAB
-                itemCount: state.items.length + (state.hasMore ? 1 : 0),
-                separatorBuilder: (_, _) => const Divider(height: 1, indent: 76),
-                itemBuilder: (context, i) {
-                  if (i >= state.items.length) {
-                    return const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  return ConversationTile(
-                    item: state.items[i],
-                    onTap: () async {
-                      final orgId = state.items[i].organizationId;
-                      ref.read(conversationsProvider(key).notifier).markOpened(orgId);
-                      await context.push(Routes.chatPath(orgId));
-                      unawaited(ref.read(conversationsProvider(key).notifier).refresh());
+    return ref
+        .watch(conversationsProvider(key))
+        .when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(conversationsProvider(key))),
+          data: (state) => RefreshIndicator(
+            onRefresh: () => _refresh(mailboxId),
+            child: state.items.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      const SizedBox(height: 80),
+                      EmptyView(
+                        icon: Icons.forum_outlined,
+                        title: _query.isNotEmpty
+                            ? 'No matches'
+                            : (_isMainView ? 'No conversations yet' : 'Nothing in this category'),
+                        message: _query.isNotEmpty
+                            ? 'Try another name or address.'
+                            : (_isMainView
+                                  ? 'Your email will appear here, grouped by who it\'s from.'
+                                  : 'Conversations show up here as matching mail arrives.'),
+                      ),
+                    ],
+                  )
+                : ListView.separated(
+                    controller: _scroll,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(bottom: 88), // clear of the FAB
+                    itemCount: state.items.length + (state.hasMore ? 1 : 0),
+                    separatorBuilder: (_, _) => const Divider(height: 1, indent: 76),
+                    itemBuilder: (context, i) {
+                      if (i >= state.items.length) {
+                        return const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
+                      return ConversationTile(
+                        item: state.items[i],
+                        onTap: () async {
+                          final orgId = state.items[i].organizationId;
+                          ref.read(conversationsProvider(key).notifier).markOpened(orgId);
+                          await context.push(Routes.chatPath(orgId));
+                          unawaited(ref.read(conversationsProvider(key).notifier).refresh());
+                        },
+                      );
                     },
-                  );
-                },
-              ),
-      ),
-    );
+                  ),
+          ),
+        );
   }
 }
 
@@ -289,20 +291,40 @@ class _ProfileMenu extends ConsumerWidget {
         const PopupMenuDivider(),
         const PopupMenuItem(
           value: 'mailbox',
-          child: ListTile(leading: Icon(Icons.swap_horiz), title: Text('Switch mailbox'), contentPadding: EdgeInsets.zero, dense: true),
+          child: ListTile(
+            leading: Icon(Icons.swap_horiz),
+            title: Text('Switch mailbox'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+          ),
         ),
         const PopupMenuItem(
           value: Routes.profile,
-          child: ListTile(leading: Icon(Icons.person_outline), title: Text('Profile'), contentPadding: EdgeInsets.zero, dense: true),
+          child: ListTile(
+            leading: Icon(Icons.person_outline),
+            title: Text('Profile'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+          ),
         ),
         const PopupMenuItem(
           value: Routes.settings,
-          child: ListTile(leading: Icon(Icons.settings_outlined), title: Text('Settings'), contentPadding: EdgeInsets.zero, dense: true),
+          child: ListTile(
+            leading: Icon(Icons.settings_outlined),
+            title: Text('Settings'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+          ),
         ),
         const PopupMenuDivider(),
         const PopupMenuItem(
           value: 'signout',
-          child: ListTile(leading: Icon(Icons.logout), title: Text('Sign out'), contentPadding: EdgeInsets.zero, dense: true),
+          child: ListTile(
+            leading: Icon(Icons.logout),
+            title: Text('Sign out'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+          ),
         ),
       ],
     );

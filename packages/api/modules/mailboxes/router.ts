@@ -55,6 +55,10 @@ import { syncStatus } from "./procedures/sync-status";
 import { testRule } from "./procedures/test-rule";
 import { toggleRule } from "./procedures/toggle-rule";
 import { trashMessage } from "./procedures/trash-message";
+import {
+	deleteCalendarEventProcedure,
+	updateCalendarEventProcedure,
+} from "./procedures/update-calendar-event";
 import { updateRule } from "./procedures/update-rule";
 import { verifyImapMailbox } from "./procedures/verify-imap-mailbox";
 
@@ -102,6 +106,8 @@ export const mailboxesRouter = {
 		events: getCalendarEvents,
 		createMeeting: createMeeting,
 		createEvent: createCalendarEventProcedure,
+		updateEvent: updateCalendarEventProcedure,
+		deleteEvent: deleteCalendarEventProcedure,
 	},
 	reminders: {
 		create: createReminderProcedure,

@@ -195,3 +195,63 @@ export async function transcribeWithSarvam(
 	);
 	return { transcript: transcript.trim(), durationSeconds };
 }
+
+export const SARVAM_TTS_MODEL_ID = "bulbul:v3";
+/** Sarvam's per-request text limit for bulbul:v3. */
+export const SARVAM_TTS_MAX_CHARS = 2500;
+
+/** Hindi when the text is written in Devanagari, Indian English otherwise. */
+export function ttsLanguageFor(text: string): "hi-IN" | "en-IN" {
+	return /[ऀ-ॿ]/.test(text) ? "hi-IN" : "en-IN";
+}
+
+/**
+ * Speak text with Sarvam's Text-to-Speech (Indian voices). Returns WAV audio
+ * as base64. `SARVAM_TTS_SPEAKER` picks the voice (e.g. "priya", "shubh");
+ * Sarvam's default voice is used when it's unset.
+ */
+export async function synthesizeWithSarvam(input: {
+	text: string;
+	languageCode?: "hi-IN" | "en-IN";
+}): Promise<{ audioBase64: string; mediaType: "audio/wav" }> {
+	const text = input.text.trim().slice(0, SARVAM_TTS_MAX_CHARS);
+	const languageCode = input.languageCode ?? ttsLanguageFor(text);
+	const speaker = process.env.SARVAM_TTS_SPEAKER?.trim();
+	logger.info(
+		`[sarvam] request model=${SARVAM_TTS_MODEL_ID} op=text-to-speech lang=${languageCode} chars=${text.length}`,
+	);
+
+	const response = await fetch(`${SARVAM_API_BASE}/text-to-speech`, {
+		method: "POST",
+		headers: {
+			"api-subscription-key": apiKey(),
+			"content-type": "application/json",
+		},
+		body: JSON.stringify({
+			text,
+			target_language_code: languageCode,
+			model: SARVAM_TTS_MODEL_ID,
+			...(speaker ? { speaker } : {}),
+		}),
+	});
+
+	if (!response.ok) {
+		const errorText = await response.text();
+		logger.error(
+			`[sarvam] response model=${SARVAM_TTS_MODEL_ID} op=text-to-speech status=${response.status} failed`,
+		);
+		throw new Error(
+			`Sarvam text-to-speech failed: ${response.status} ${errorText.slice(0, 300)}`,
+		);
+	}
+
+	const data = (await response.json()) as { audios?: unknown };
+	const audio = Array.isArray(data.audios) ? data.audios[0] : undefined;
+	if (typeof audio !== "string" || audio.length === 0) {
+		throw new Error("Sarvam text-to-speech returned no audio");
+	}
+	logger.info(
+		`[sarvam] response model=${SARVAM_TTS_MODEL_ID} op=text-to-speech status=${response.status} ok`,
+	);
+	return { audioBase64: audio, mediaType: "audio/wav" };
+}

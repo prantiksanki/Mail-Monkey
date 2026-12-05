@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -11,16 +12,21 @@ import '../mail/mail_providers.dart';
 import 'chats_providers.dart';
 import 'contact_dialogs.dart';
 import 'email_details_sheet.dart';
+import 'message_attachments.dart';
 import 'org_avatar.dart';
+import 'sender_profile_sheet.dart';
 import 'smart_reply_sheet.dart';
 
 /// One organization conversation, WhatsApp-style. Each bubble is a real
 /// email that keeps its own provider thread. Double-tap a bubble for the
 /// original email; long-press (or its ⌄ button) for Reply / Open / Forward.
 class ConversationScreen extends ConsumerStatefulWidget {
-  const ConversationScreen({super.key, required this.organizationId});
+  const ConversationScreen({super.key, required this.organizationId, this.initialMessageId});
 
   final String organizationId;
+
+  /// Email to open once loaded (from a new-email notification).
+  final String? initialMessageId;
 
   @override
   ConsumerState<ConversationScreen> createState() => _ConversationScreenState();
@@ -33,7 +39,10 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
   bool _searching = false;
   String _query = '';
   String? _replyTargetId;
+  // Bumped to ask the reply bar for AI drafts (swipe / Reply).
+  int _draftRequest = 0;
   bool _markedRead = false;
+  bool _openedInitial = false;
 
   @override
   void dispose() {
@@ -45,9 +54,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
 
   ConversationKey? _key() {
     final mailbox = ref.read(selectedMailboxProvider);
-    return mailbox == null
-        ? null
-        : (mailboxId: mailbox.id, organizationId: widget.organizationId, search: _query);
+    return mailbox == null ? null : (mailboxId: mailbox.id, organizationId: widget.organizationId, search: _query);
   }
 
   void _openOriginal(ConversationMessage m) {
@@ -58,10 +65,20 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
         context,
         mailboxId: mailbox.id,
         messageId: m.id,
-        onReply: m.isOutgoing ? null : () => setState(() => _replyTargetId = m.id),
+        onReply: m.isOutgoing ? null : () => _replyTo(m),
         onForward: () => _forward(m),
       ),
     );
+  }
+
+  /// WhatsApp-style reply: selects the email and drafts AI replies for it.
+  void _replyTo(ConversationMessage m) {
+    if (m.isOutgoing) return;
+    unawaited(HapticFeedback.lightImpact());
+    setState(() {
+      _replyTargetId = m.id;
+      _draftRequest++;
+    });
   }
 
   Future<void> _forward(ConversationMessage m) async {
@@ -110,7 +127,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
     if (!mounted) return;
     switch (action) {
       case 'reply':
-        setState(() => _replyTargetId = m.id);
+        _replyTo(m);
       case 'open':
         _openOriginal(m);
       case 'forward':
@@ -166,12 +183,27 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
   Widget build(BuildContext context) {
     final mailbox = ref.watch(selectedMailboxProvider);
     if (mailbox == null) {
-      return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: CircularProgressIndicator()),
+      );
     }
     final key = (mailboxId: mailbox.id, organizationId: widget.organizationId, search: _query);
     final org = ref.watch(organizationProvider((mailboxId: mailbox.id, organizationId: widget.organizationId)));
     final conversation = ref.watch(conversationProvider(key));
     final messages = conversation.value?.messages ?? const <ConversationMessage>[];
+
+    // From a notification: open that email once it has loaded.
+    final initialId = widget.initialMessageId;
+    if (!_openedInitial && initialId != null) {
+      final initial = messages.where((m) => m.id == initialId).firstOrNull;
+      if (initial != null) {
+        _openedInitial = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openOriginal(initial);
+        });
+      }
+    }
 
     // Opening the conversation marks its unread emails read, once.
     if (!_markedRead && messages.isNotEmpty) {
@@ -198,29 +230,39 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
                   _debounce = Timer(const Duration(milliseconds: 350), () => setState(() => _query = v.trim()));
                 },
               )
-            : Row(
-                children: [
-                  OrgAvatar(name: org.value?.name ?? '', radius: 18),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(org.value?.name ?? '…', maxLines: 1, overflow: TextOverflow.ellipsis),
-                        Text(
-                          org.value == null
-                              ? ''
-                              : (org.value!.customName != null
-                                    ? org.value!.originalName
-                                    : (org.value!.domain ?? org.value!.senders.firstOrNull?.email ?? '')),
-                          style: theme.textTheme.bodySmall,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+            : InkWell(
+                // Tap the name or picture for the sender's details.
+                onTap: () =>
+                    showSenderProfileSheet(context, mailboxId: mailbox.id, organizationId: widget.organizationId),
+                borderRadius: BorderRadius.circular(8),
+                child: Semantics(
+                  button: true,
+                  hint: 'Show sender details',
+                  child: Row(
+                    children: [
+                      OrgAvatar(name: org.value?.name ?? '', radius: 18),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(org.value?.name ?? '…', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text(
+                              org.value == null
+                                  ? ''
+                                  : (org.value!.customName != null
+                                        ? org.value!.originalName
+                                        : (org.value!.domain ?? org.value!.senders.firstOrNull?.email ?? '')),
+                              style: theme.textTheme.bodySmall,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
         actions: [
           IconButton(
@@ -244,11 +286,21 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
             itemBuilder: (_) => const [
               PopupMenuItem(
                 value: 'rename',
-                child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Rename contact'), contentPadding: EdgeInsets.zero, dense: true),
+                child: ListTile(
+                  leading: Icon(Icons.edit_outlined),
+                  title: Text('Rename contact'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                ),
               ),
               PopupMenuItem(
                 value: 'block',
-                child: ListTile(leading: Icon(Icons.block), title: Text('Block sender'), contentPadding: EdgeInsets.zero, dense: true),
+                child: ListTile(
+                  leading: Icon(Icons.block),
+                  title: Text('Block sender'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                ),
               ),
             ],
           ),
@@ -292,11 +344,15 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
                             return Column(
                               children: [
                                 if (showDay) _DayChip(date: m.date),
-                                _Bubble(
-                                  message: m,
-                                  selected: target?.id == m.id && !m.isOutgoing,
-                                  onOpen: () => _openOriginal(m),
-                                  onActions: () => _messageActions(m),
+                                _SwipeToReply(
+                                  enabled: !m.isOutgoing,
+                                  onReply: () => _replyTo(m),
+                                  child: _Bubble(
+                                    message: m,
+                                    selected: target?.id == m.id && !m.isOutgoing,
+                                    onOpen: () => _openOriginal(m),
+                                    onActions: () => _messageActions(m),
+                                  ),
                                 ),
                               ],
                             );
@@ -309,6 +365,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
           SmartReplyBar(
             mailboxId: mailbox.id,
             target: target,
+            draftRequest: _draftRequest,
             onClearTarget: _replyTargetId == null ? null : () => setState(() => _replyTargetId = null),
             onSent: () async {
               try {
@@ -461,8 +518,8 @@ class _Bubble extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (m.needsSummary)
-                  Text('Summarizing…', style: theme.textTheme.labelSmall),
+                if (m.needsSummary) Text('Summarizing…', style: theme.textTheme.labelSmall),
+                MessageAttachmentsRow(messageId: m.id, attachments: m.attachments),
                 const SizedBox(height: 4),
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -483,6 +540,78 @@ class _Bubble extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Slide a received message to the right to reply to it (like WhatsApp):
+/// past the threshold it calls [onReply] and springs back.
+class _SwipeToReply extends StatefulWidget {
+  const _SwipeToReply({required this.child, required this.onReply, required this.enabled});
+
+  final Widget child;
+  final VoidCallback onReply;
+  final bool enabled;
+
+  @override
+  State<_SwipeToReply> createState() => _SwipeToReplyState();
+}
+
+class _SwipeToReplyState extends State<_SwipeToReply> {
+  static const _threshold = 64.0;
+  static const _max = 96.0;
+  double _dx = 0;
+  bool _armed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) return widget.child;
+    final progress = (_dx / _threshold).clamp(0.0, 1.0);
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragUpdate: (d) {
+        final next = (_dx + d.delta.dx).clamp(0.0, _max);
+        if (!_armed && next >= _threshold) {
+          _armed = true;
+          HapticFeedback.selectionClick();
+        } else if (_armed && next < _threshold) {
+          _armed = false;
+        }
+        setState(() => _dx = next);
+      },
+      onHorizontalDragEnd: (_) {
+        if (_armed) widget.onReply();
+        setState(() {
+          _dx = 0;
+          _armed = false;
+        });
+      },
+      onHorizontalDragCancel: () => setState(() {
+        _dx = 0;
+        _armed = false;
+      }),
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          Opacity(
+            opacity: progress,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: CircleAvatar(
+                radius: 16,
+                backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                child: Icon(Icons.reply, size: 18, color: Theme.of(context).colorScheme.onPrimaryContainer),
+              ),
+            ),
+          ),
+          AnimatedContainer(
+            duration: Duration(milliseconds: _dx == 0 ? 180 : 0),
+            curve: Curves.easeOut,
+            transform: Matrix4.translationValues(_dx, 0, 0),
+            child: widget.child,
+          ),
+        ],
       ),
     );
   }

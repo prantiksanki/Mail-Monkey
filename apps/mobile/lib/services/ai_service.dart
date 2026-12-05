@@ -63,7 +63,11 @@ class AiService {
       intent: readString(data, 'intent'),
       drafts: [
         for (final d in asMapList(data['drafts']))
-          AiReplyDraft(tone: readString(d, 'tone'), body: readString(d, 'body'), confidence: readString(d, 'confidence')),
+          AiReplyDraft(
+            tone: readString(d, 'tone'),
+            body: readString(d, 'body'),
+            confidence: readString(d, 'confidence'),
+          ),
       ],
     );
   }
@@ -90,12 +94,9 @@ class AiService {
     asMap(await _api.get('/ai/conversations', query: {'mailboxId': mailboxId}))['conversations'],
   ).map(AiConversation.fromJson).toList();
 
-  Future<AiConversation> createConversation(String mailboxId, {String? title}) async =>
-      AiConversation.fromJson(
-        asMap(
-          asMap(await _api.post('/ai/conversations', body: {'mailboxId': mailboxId, 'title': ?title}))['conversation'],
-        ),
-      );
+  Future<AiConversation> createConversation(String mailboxId, {String? title}) async => AiConversation.fromJson(
+    asMap(asMap(await _api.post('/ai/conversations', body: {'mailboxId': mailboxId, 'title': ?title}))['conversation']),
+  );
 
   Future<List<ChatMessage>> conversationMessages(String id) async => asMapList(
     asMap(await _api.get('/ai/conversations/${Uri.encodeComponent(id)}'))['messages'],
@@ -104,8 +105,7 @@ class AiService {
   Future<void> renameConversation(String id, String title) =>
       _api.patch('/ai/conversations/${Uri.encodeComponent(id)}', body: {'title': title});
 
-  Future<void> deleteConversation(String id) =>
-      _api.delete('/ai/conversations/${Uri.encodeComponent(id)}');
+  Future<void> deleteConversation(String id) => _api.delete('/ai/conversations/${Uri.encodeComponent(id)}');
 
   /// Streams the inbox assistant's reply as AI SDK UI-message chunks.
   Stream<JsonMap> inboxAssistant({
@@ -129,6 +129,36 @@ class AiService {
       },
     ),
   );
+
+  /// The assistant's reply as speech (Sarvam text-to-speech, WAV bytes).
+  Future<List<int>> speak(String text) async {
+    final data = asMap(await _api.post('/ai/speak', body: {'text': text}));
+    return base64.decode(readString(data, 'audio'));
+  }
+
+  /// Writes a new email (subject + body) from a short [instruction] in
+  /// [tone]. Sends nothing.
+  Future<({String subject, String body})> draftEmail({
+    required String tone,
+    required String instruction,
+    String? to,
+    String? subject,
+    String? body,
+  }) async {
+    final data = asMap(
+      await _api.post(
+        '/ai/draft-email',
+        body: {
+          'tone': tone,
+          'instruction': instruction,
+          if (to != null && to.isNotEmpty) 'to': to,
+          if (subject != null && subject.isNotEmpty) 'subject': subject,
+          if (body != null && body.isNotEmpty) 'body': body,
+        },
+      ),
+    );
+    return (subject: readString(data, 'subject'), body: readString(data, 'body'));
+  }
 
   /// Rewrites a drafted email in [tone] (professional, friendly, formal,
   /// concise, detailed). Sends nothing.

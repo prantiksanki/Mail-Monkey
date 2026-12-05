@@ -11,6 +11,7 @@ import {
 	AlarmClockIcon,
 	BanIcon,
 	BarChart3Icon,
+	BellIcon,
 	BookUserIcon,
 	BotIcon,
 	BrainIcon,
@@ -29,6 +30,7 @@ import {
 	SendIcon,
 	SettingsIcon,
 	ShieldIcon,
+	SmileIcon,
 	SparklesIcon,
 	TrashIcon,
 	TriangleAlertIcon,
@@ -100,6 +102,16 @@ const WORKSPACE: Entry[] = [
 
 const SETTINGS: Entry[] = [
 	{ href: "/app/settings/general", label: "General", icon: SettingsIcon },
+	{
+		href: "/app/settings/avatar",
+		label: "Customize avatar",
+		icon: SmileIcon,
+	},
+	{
+		href: "/app/settings/notifications",
+		label: "Notifications",
+		icon: BellIcon,
+	},
 	...(webConfig.ui.showIntegrations
 		? [
 				{

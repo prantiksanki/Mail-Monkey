@@ -5,6 +5,7 @@ import 'package:mail_monkey/core/security/token_store.dart';
 import 'package:mail_monkey/features/chats/chats_providers.dart';
 import 'package:mail_monkey/services/ai_service.dart';
 import 'package:mail_monkey/services/conversation_service.dart';
+import 'package:mail_monkey/services/push_api.dart';
 
 import '../support/fake_http.dart';
 
@@ -185,6 +186,78 @@ void main() {
     expect(adapter.requests.single.path, '/ai/rewrite-email');
     expect(adapter.requests.single.body, {'tone': 'friendly', 'subject': 'Hi', 'body': 'See you at 5.'});
     expect(result.body, 'Hey, see you at 5!');
+  });
+
+  test('replies are spoken with server text-to-speech', () async {
+    // "RIFF" as base64 — the start of a WAV file.
+    final adapter = FakeAdapter((_) => const FakeResponse(200, {'audio': 'UklGRg==', 'mediaType': 'audio/wav'}));
+    final bytes = await AiService(apiWith(adapter)).speak('Your email has been sent.');
+    expect(adapter.requests.single.path, '/ai/speak');
+    expect(adapter.requests.single.body, {'text': 'Your email has been sent.'});
+    expect(String.fromCharCodes(bytes), 'RIFF');
+  });
+
+  test('a new email can be drafted by AI from an instruction', () async {
+    final adapter = FakeAdapter(
+      (_) => const FakeResponse(200, {'tone': 'formal', 'subject': 'Project report', 'body': 'Dear Sanyam, …'}),
+    );
+    final draft = await AiService(
+      apiWith(adapter),
+    ).draftEmail(tone: 'formal', instruction: 'Ask for the report by Friday', to: 'sanyam@x.com', body: '');
+    expect(adapter.requests.single.path, '/ai/draft-email');
+    expect(adapter.requests.single.body, {
+      'tone': 'formal',
+      'instruction': 'Ask for the report by Friday',
+      'to': 'sanyam@x.com',
+    });
+    expect(draft.subject, 'Project report');
+  });
+
+  test('replies and new chats carry real attachments', () async {
+    final adapter = FakeAdapter((r) {
+      if (r.path.endsWith('/conversations/start')) {
+        return const FakeResponse(200, {'success': true, 'organizationId': 'o1'});
+      }
+      return const FakeResponse(200, {'success': true});
+    });
+    final service = ConversationService(apiWith(adapter));
+    const file = OutgoingAttachment(name: 'report.pdf', mimeType: 'application/pdf', bytes: [37, 80, 68, 70]);
+
+    await service.reply('mb', messageId: 'm1', body: 'See attached', attachments: const [file]);
+    expect(adapter.requests.last.path, '/mailboxes/mb/inbox/m1/reply');
+    expect(adapter.requests.last.body, {
+      'body': 'See attached',
+      'attachments': [
+        {'filename': 'report.pdf', 'mimeType': 'application/pdf', 'data': 'JVBERg=='},
+      ],
+    });
+
+    await service.startChat('mb', to: 'a@b.com', subject: 'Hi', body: 'x', attachments: const [file]);
+    expect((adapter.requests.last.body as Map)['attachments'], hasLength(1));
+
+    // No files → no attachments field (server default).
+    await service.reply('mb', messageId: 'm1', body: 'Plain');
+    expect(adapter.requests.last.body, {'body': 'Plain'});
+  });
+
+  test('push devices register, report status and unregister', () async {
+    final adapter = FakeAdapter((r) {
+      if (r.path == '/push/status') return const FakeResponse(200, {'configured': true, 'registered': true, 'enabled': true});
+      if (r.path == '/push/devices') return const FakeResponse(200, {'enabled': false, 'configured': true});
+      return const FakeResponse(200, {'success': true});
+    });
+    final api = PushApi(apiWith(adapter));
+
+    final reg = await api.register(token: 'tok-123', platform: 'android', enabled: false);
+    expect(adapter.requests.last.body, {'token': 'tok-123', 'platform': 'android', 'enabled': false});
+    expect(reg.enabled, isFalse);
+
+    final status = await api.status('tok-123');
+    expect(adapter.requests.last.query, {'token': 'tok-123'});
+    expect(status.configured, isTrue);
+
+    await api.unregister('tok-123');
+    expect(adapter.requests.last.path, '/push/devices/unregister');
   });
 
   test('a conversation fills in missing AI summaries after loading', () async {

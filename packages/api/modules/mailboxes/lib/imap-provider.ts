@@ -260,6 +260,7 @@ export async function sendImapEmail(
 		subject: string;
 		text: string;
 		html?: string;
+		attachments?: { filename: string; mimeType: string; content: Buffer }[];
 	},
 ): Promise<{ messageId: string | null }> {
 	return withImapConnection(
@@ -274,6 +275,11 @@ export async function sendImapEmail(
 				subject: message.subject,
 				text: message.text,
 				html: message.html,
+				attachments: message.attachments?.map((a) => ({
+					filename: a.filename,
+					content: a.content,
+					contentType: a.mimeType,
+				})),
 			};
 			const info = await transport.sendMail(mailOptions);
 			const raw = await buildRawMessage(mailOptions);
@@ -525,7 +531,7 @@ export const imapProvider: MailProvider = {
 		});
 	},
 
-	async reply(accountId, email, content, mailboxEmail) {
+	async reply(accountId, email, content, mailboxEmail, attachments) {
 		await withImapConnection(
 			accountId,
 			async (client, creds: ImapCredentials) => {
@@ -539,6 +545,11 @@ export const imapProvider: MailProvider = {
 					text: content,
 					inReplyTo: email.headers["message-id"],
 					references: email.headers["message-id"],
+					attachments: attachments?.map((a) => ({
+						filename: a.filename,
+						content: a.content,
+						contentType: a.mimeType,
+					})),
 				};
 				await transport.sendMail(mailOptions);
 				const raw = await buildRawMessage(mailOptions);

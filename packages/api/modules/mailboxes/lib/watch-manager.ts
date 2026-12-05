@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import {
+	db,
 	getMailboxesWithExpiringWatch,
 	updateMailboxWatchState,
 } from "@repo/database";
@@ -107,12 +108,43 @@ async function enableGmailWatch(mailboxId: string, accountId: string) {
 		watchExpiry: watchExpiry.toISOString(),
 	});
 
+	// Renewals keep the sync position; only a first watch starts from "now".
+	// Resetting it would skip mail that arrived since the last sync.
+	const current = await db.mailbox.findUnique({
+		where: { id: mailboxId },
+		select: { lastHistoryId: true },
+	});
 	await updateMailboxWatchState({
 		id: mailboxId,
 		watchEnabled: true,
 		watchExpiry,
-		lastHistoryId: result.historyId,
+		...(current?.lastHistoryId ? {} : { lastHistoryId: result.historyId }),
 	});
+}
+
+/**
+ * Turns on Gmail push (users.watch → Pub/Sub) for every Gmail mailbox that
+ * doesn't have it yet, when Pub/Sub is configured. Run by the renewal
+ * poller; GMAIL_PUSH_AUTO_WATCH=false keeps watches opt-in.
+ */
+export async function ensureGmailWatches() {
+	if (!PUBSUB_TOPIC || process.env.GMAIL_PUSH_AUTO_WATCH === "false") {
+		return;
+	}
+	const mailboxes = await db.mailbox.findMany({
+		where: { provider: "GOOGLE", watchEnabled: false },
+		select: { id: true, accountId: true },
+	});
+	for (const mailbox of mailboxes) {
+		try {
+			await enableGmailWatch(mailbox.id, mailbox.accountId);
+		} catch (error) {
+			logger.warn("[watch-manager] Couldn't enable Gmail watch", {
+				mailboxId: mailbox.id,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+	}
 }
 
 async function disableGmailWatch(mailboxId: string, accountId: string) {

@@ -53,6 +53,8 @@ abstract final class Routes {
   // Settings
   static const settings = '/settings';
   static const settingsGeneral = '/settings/general';
+  static const settingsNotifications = '/settings/notifications';
+  static const settingsAvatar = '/settings/avatar';
   static const settingsSecurity = '/settings/security';
   static const settingsMailboxes = '/settings/mailboxes';
   static const settingsIntegrations = '/settings/integrations';
@@ -64,17 +66,17 @@ abstract final class Routes {
   static const adminUsers = '/admin/users';
   static const adminOrganizations = '/admin/organizations';
 
-  static String chatPath(String organizationId) => '/chat/${Uri.encodeComponent(organizationId)}';
+  /// [messageId] opens that email once the conversation has loaded.
+  static String chatPath(String organizationId, {String? messageId}) =>
+      '/chat/${Uri.encodeComponent(organizationId)}'
+      '${messageId == null ? '' : '?message=${Uri.encodeQueryComponent(messageId)}'}';
   static String messagePath(String id) => '/message/${Uri.encodeComponent(id)}';
   static String aiChatPath(String id, {bool isNew = false}) =>
       '/ai/chat/${Uri.encodeComponent(id)}${isNew ? '?new=1' : ''}';
   static String billPath(String id) => '/bills/${Uri.encodeComponent(id)}';
 
   static String inboxPath({String folder = 'inbox', String? label}) {
-    final params = <String, String>{
-      if (folder != 'inbox') 'folder': folder,
-      'label': ?label,
-    };
+    final params = <String, String>{if (folder != 'inbox') 'folder': folder, 'label': ?label};
     return Uri(path: inbox, queryParameters: params.isEmpty ? null : params).toString();
   }
 }

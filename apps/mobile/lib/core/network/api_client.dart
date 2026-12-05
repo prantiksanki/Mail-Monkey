@@ -19,22 +19,18 @@ class SseEvent {
 /// the backend's oRPC router). Every request carries the session token as
 /// `Authorization: Bearer …` when signed in.
 class ApiClient {
-  ApiClient({
-    required this._tokenStore,
-    Dio? dio,
-    String baseUrl = Env.apiBaseUrl,
-    this.onUnauthorized,
-  }) : _dio =
-           dio ??
-           Dio(
-             BaseOptions(
-               baseUrl: '$baseUrl/api',
-               connectTimeout: const Duration(seconds: 15),
-               receiveTimeout: const Duration(seconds: 60),
-               responseType: ResponseType.json,
-               headers: {'Accept': 'application/json'},
-             ),
-           ) {
+  ApiClient({required this._tokenStore, Dio? dio, String baseUrl = Env.apiBaseUrl, this.onUnauthorized})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              baseUrl: '$baseUrl/api',
+              connectTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 60),
+              responseType: ResponseType.json,
+              headers: {'Accept': 'application/json'},
+            ),
+          ) {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
@@ -60,17 +56,16 @@ class ApiClient {
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) =>
       _send(() => _dio.get<dynamic>(path, queryParameters: _clean(query)));
 
-  Future<dynamic> post(String path, {Object? body}) =>
-      _send(() => _dio.post<dynamic>(path, data: body ?? const {}));
+  /// [onSendProgress] reports upload progress (sent, total bytes) — used for
+  /// emails with attachments.
+  Future<dynamic> post(String path, {Object? body, void Function(int sent, int total)? onSendProgress}) =>
+      _send(() => _dio.post<dynamic>(path, data: body ?? const {}, onSendProgress: onSendProgress));
 
-  Future<dynamic> put(String path, {Object? body}) =>
-      _send(() => _dio.put<dynamic>(path, data: body ?? const {}));
+  Future<dynamic> put(String path, {Object? body}) => _send(() => _dio.put<dynamic>(path, data: body ?? const {}));
 
-  Future<dynamic> patch(String path, {Object? body}) =>
-      _send(() => _dio.patch<dynamic>(path, data: body ?? const {}));
+  Future<dynamic> patch(String path, {Object? body}) => _send(() => _dio.patch<dynamic>(path, data: body ?? const {}));
 
-  Future<dynamic> delete(String path, {Object? body}) =>
-      _send(() => _dio.delete<dynamic>(path, data: body));
+  Future<dynamic> delete(String path, {Object? body}) => _send(() => _dio.delete<dynamic>(path, data: body));
 
   /// Server-Sent Events stream (e.g. `/mailboxes/{id}/inbox/events`). Yields
   /// the `data:` payload of each event; comment/keepalive lines are skipped.
@@ -82,12 +77,7 @@ class ApiClient {
   /// procedures (e.g. the AI assistants): `event: message` per chunk,
   /// `event: done` at the end, `event: error` on failure.
   Stream<SseEvent> postSse(String path, {Object? body, CancelToken? cancelToken}) => _events(
-    () => _dio.post<ResponseBody>(
-      path,
-      data: body ?? const {},
-      options: _streamOptions,
-      cancelToken: cancelToken,
-    ),
+    () => _dio.post<ResponseBody>(path, data: body ?? const {}, options: _streamOptions, cancelToken: cancelToken),
   );
 
   static final _streamOptions = Options(
@@ -105,10 +95,7 @@ class ApiClient {
       if (error.isUnauthorized) onUnauthorized?.call();
       throw error;
     }
-    final lines = response.data!.stream
-        .cast<List<int>>()
-        .transform(utf8.decoder)
-        .transform(const LineSplitter());
+    final lines = response.data!.stream.cast<List<int>>().transform(utf8.decoder).transform(const LineSplitter());
     final data = StringBuffer();
     String? event;
     await for (final line in lines) {
@@ -139,11 +126,7 @@ class ApiClient {
         return _toApiException(
           DioException(
             requestOptions: e.requestOptions,
-            response: Response(
-              requestOptions: e.requestOptions,
-              statusCode: e.response?.statusCode,
-              data: decoded,
-            ),
+            response: Response(requestOptions: e.requestOptions, statusCode: e.response?.statusCode, data: decoded),
             type: e.type,
           ),
         );
@@ -178,15 +161,9 @@ class ApiClient {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
-        return const ApiException(
-          code: ApiException.timeout,
-          message: 'The request timed out.',
-        );
+        return const ApiException(code: ApiException.timeout, message: 'The request timed out.');
       case DioExceptionType.connectionError:
-        return const ApiException(
-          code: ApiException.network,
-          message: 'Network error.',
-        );
+        return const ApiException(code: ApiException.network, message: 'Network error.');
       default:
         break;
     }
@@ -201,11 +178,7 @@ class ApiClient {
         status: status,
       );
     }
-    return ApiException(
-      code: _codeForStatus(status),
-      message: e.message ?? '',
-      status: status,
-    );
+    return ApiException(code: _codeForStatus(status), message: e.message ?? '', status: status);
   }
 
   static String _codeForStatus(int? status) => switch (status) {

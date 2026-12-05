@@ -251,7 +251,25 @@ function VoiceSession({
 	const replyText = last ? plainText(last) : "";
 	const busy = status === "streaming" || status === "submitted";
 
-	// Read the finished answer aloud (browser speech synthesis).
+	// What is playing now; bumping `speechRun` cancels a reply still loading.
+	const audioRef = useRef<HTMLAudioElement | null>(null);
+	const speechRun = useRef(0);
+	const stopSpeaking = useCallback(() => {
+		speechRun.current += 1;
+		audioRef.current?.pause();
+		audioRef.current = null;
+		window.speechSynthesis?.cancel();
+		setSpeaking(false);
+	}, []);
+	useEffect(() => stopSpeaking, [stopSpeaking]);
+	useEffect(() => {
+		if (muted) {
+			stopSpeaking();
+		}
+	}, [muted, stopSpeaking]);
+
+	// Read the finished answer aloud in a natural Indian voice (Sarvam);
+	// the browser's own speech synthesis is the fallback.
 	useEffect(() => {
 		if (
 			muted ||
@@ -263,15 +281,36 @@ function VoiceSession({
 			return;
 		}
 		spokenIds.current.add(last.id);
-		const synth = window.speechSynthesis;
-		if (!synth) {
-			return;
-		}
-		const utterance = new SpeechSynthesisUtterance(replyText.slice(0, 600));
-		utterance.onend = () => setSpeaking(false);
-		utterance.onerror = () => setSpeaking(false);
+		const text = replyText.slice(0, 600);
+		const run = ++speechRun.current;
 		setSpeaking(true);
-		synth.speak(utterance);
+		const browserVoice = () => {
+			const synth = window.speechSynthesis;
+			if (!synth || speechRun.current !== run) {
+				setSpeaking(false);
+				return;
+			}
+			const utterance = new SpeechSynthesisUtterance(text);
+			utterance.onend = () => setSpeaking(false);
+			utterance.onerror = () => setSpeaking(false);
+			synth.speak(utterance);
+		};
+		orpcClient.ai
+			.speak({ text })
+			.then(({ audio, mediaType }) => {
+				if (speechRun.current !== run) {
+					return;
+				}
+				const player = new Audio(`data:${mediaType};base64,${audio}`);
+				audioRef.current = player;
+				player.onended = () => {
+					if (speechRun.current === run) {
+						setSpeaking(false);
+					}
+				};
+				return player.play();
+			})
+			.catch(browserVoice);
 	}, [busy, last, replyText, muted]);
 
 	const pendingApprovals = (last?.parts ?? []).filter(
@@ -303,8 +342,7 @@ function VoiceSession({
 			phase={phase}
 			elapsedSeconds={elapsedSeconds}
 			onMic={() => {
-				window.speechSynthesis?.cancel();
-				setSpeaking(false);
+				stopSpeaking();
 				if (recordingState === "recording") {
 					stopRecording();
 				} else {
@@ -318,8 +356,7 @@ function VoiceSession({
 				if (busy) {
 					stop();
 				}
-				window.speechSynthesis?.cancel();
-				setSpeaking(false);
+				stopSpeaking();
 			}}
 			heard={heard}
 			reply={replyText}

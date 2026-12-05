@@ -7,10 +7,13 @@ import { protectedProcedure } from "../../../orpc/procedures";
 import { verifyMailboxOwnership } from "../../mailboxes/lib/ownership";
 import { summarizeEmails } from "../lib/email-summarization-service";
 import {
+	buildComposeEmailPrompt,
 	buildEmailTonePrompt,
+	COMPOSE_EMAIL_SYSTEM_PROMPT,
 	EMAIL_TONE_SYSTEM_PROMPT,
 	EMAIL_TONES,
 	MAX_DRAFT_CHARS,
+	MAX_INSTRUCTION_CHARS,
 	RewrittenEmailSchema,
 } from "../lib/email-tone.prompt";
 import { generateSmartReplies } from "../lib/smart-reply-service";
@@ -57,11 +60,8 @@ export const smartRepliesProcedure = protectedProcedure
 		z.object({
 			mailboxId: z.string(),
 			messageId: z.string(),
-			instruction: z
-				.string()
-				.trim()
-				.min(1, "Tell the AI what to say")
-				.max(1000),
+			/** Optional — without it the AI suggests suitable replies. */
+			instruction: z.string().trim().max(1000).default(""),
 		}),
 	)
 	.handler(async ({ input, context }) => {
@@ -130,6 +130,66 @@ export const rewriteEmailProcedure = protectedProcedure
 			});
 			throw new ORPCError("INTERNAL_SERVER_ERROR", {
 				message: "Couldn't rewrite the email. Try again.",
+			});
+		}
+	});
+
+/**
+ * "AI draft" for a new email: writes a subject and message from the user's
+ * short instruction in a tone. Sends nothing — the user edits and sends.
+ */
+export const draftEmailProcedure = protectedProcedure
+	.use(userExpensiveLimiter)
+	.route({
+		method: "POST",
+		path: "/ai/draft-email",
+		tags: ["AI"],
+		summary: "Draft a new email from an instruction",
+	})
+	.input(
+		z.object({
+			tone: z.enum(EMAIL_TONES),
+			instruction: z
+				.string()
+				.trim()
+				.min(1, "Tell the AI what to write")
+				.max(MAX_INSTRUCTION_CHARS),
+			to: z.string().max(320).optional(),
+			subject: z.string().max(300).optional(),
+			body: z.string().max(MAX_DRAFT_CHARS).optional(),
+		}),
+	)
+	.handler(async ({ input, context }) => {
+		if (!process.env.SARVAM_API_KEY) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "AI drafting is not available",
+			});
+		}
+		try {
+			const result = await generateWithSarvam({
+				schema: RewrittenEmailSchema,
+				temperature: 0.6,
+				system: COMPOSE_EMAIL_SYSTEM_PROMPT,
+				prompt: buildComposeEmailPrompt({
+					tone: input.tone,
+					instruction: input.instruction,
+					to: input.to,
+					currentSubject: input.subject,
+					currentBody: input.body,
+					userName: context.user.name,
+				}),
+			});
+			return {
+				tone: input.tone,
+				subject: result.subject,
+				body: result.body,
+			};
+		} catch (error) {
+			logger.warn("[draft-email] Failed", {
+				error: error instanceof Error ? error.message : String(error),
+			});
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Couldn't write the draft. Try again.",
 			});
 		}
 	});

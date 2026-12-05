@@ -39,8 +39,9 @@ class ConversationItem {
   bool get isPerson => kind == 'person';
 
   /// What the row shows under the name: AI summary, else snippet, else subject.
-  String get preview =>
-      (latestSummary?.isNotEmpty ?? false) ? latestSummary! : (latestPreview.isNotEmpty ? latestPreview : latestSubject);
+  String get preview => (latestSummary?.isNotEmpty ?? false)
+      ? latestSummary!
+      : (latestPreview.isNotEmpty ? latestPreview : latestSubject);
 
   /// The same row with its unread badge cleared (used right after opening).
   ConversationItem asRead() => ConversationItem(
@@ -93,9 +94,13 @@ class ConversationMessage {
     this.summary,
     this.summaryStatus,
     this.senderName,
+    this.attachments = const [],
   });
 
   final String id;
+
+  /// Files on this email (metadata only; content is downloaded on demand).
+  final List<EmailAttachment> attachments;
 
   /// Provider thread id — replies go to this thread.
   final String threadId;
@@ -129,6 +134,7 @@ class ConversationMessage {
     summary: summary ?? this.summary,
     summaryStatus: summaryStatus ?? this.summaryStatus,
     senderName: senderName,
+    attachments: attachments,
   );
 
   factory ConversationMessage.fromJson(JsonMap json) => ConversationMessage(
@@ -146,6 +152,7 @@ class ConversationMessage {
     isImportant: readBool(json, 'isImportant'),
     date: readDate(json, 'date'),
     senderName: readStringOrNull(json, 'senderName'),
+    attachments: asMapList(json['attachments']).map(EmailAttachment.fromJson).toList(),
   );
 }
 
@@ -202,6 +209,7 @@ typedef OrganizationSender = ({
   String? customName,
   int emailCount,
   bool isBlocked,
+  DateTime? lastEmailAt,
 });
 
 class OrganizationDetail {
@@ -214,6 +222,8 @@ class OrganizationDetail {
     required this.senders,
     this.customName,
     this.domain,
+    this.threadCount = 0,
+    this.lastReceivedAt,
   });
 
   final String id;
@@ -227,6 +237,10 @@ class OrganizationDetail {
   final int emailCount;
   final List<OrganizationSender> senders;
 
+  /// Distinct email threads with this contact.
+  final int threadCount;
+  final DateTime? lastReceivedAt;
+
   bool get isPerson => kind == 'person';
 
   factory OrganizationDetail.fromJson(JsonMap json) => OrganizationDetail(
@@ -237,6 +251,8 @@ class OrganizationDetail {
     kind: readString(json, 'kind'),
     domain: readStringOrNull(json, 'domain'),
     emailCount: readInt(json, 'emailCount'),
+    threadCount: readInt(json, 'threadCount'),
+    lastReceivedAt: readDate(json, 'lastReceivedAt'),
     senders: [
       for (final s in asMapList(json['senders']))
         (
@@ -246,6 +262,7 @@ class OrganizationDetail {
           customName: readStringOrNull(s, 'customName'),
           emailCount: readInt(s, 'emailCount'),
           isBlocked: readBool(s, 'isBlocked'),
+          lastEmailAt: readDate(s, 'lastEmailAt'),
         ),
     ],
   );
@@ -310,6 +327,7 @@ class MessageDetails {
     required this.attachments,
     required this.canDownloadAttachments,
     this.cc,
+    this.bcc,
     this.date,
   });
 
@@ -319,6 +337,7 @@ class MessageDetails {
   final String fromEmail;
   final String to;
   final String? cc;
+  final String? bcc;
   final String subject;
   final DateTime? date;
   final String bodyHtml;
@@ -334,6 +353,7 @@ class MessageDetails {
     fromEmail: readString(json, 'fromEmail'),
     to: readString(json, 'to'),
     cc: readStringOrNull(json, 'cc'),
+    bcc: readStringOrNull(json, 'bcc'),
     subject: readString(json, 'subject'),
     date: readDate(json, 'date'),
     bodyHtml: readString(json, 'bodyHtml'),

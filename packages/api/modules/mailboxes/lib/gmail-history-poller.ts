@@ -2,8 +2,13 @@ import { db } from "@repo/database";
 import { logger } from "@repo/logs";
 import { syncGmailHistory } from "./gmail-history-sync";
 
-const POLL_INTERVAL_MS = 2 * 60 * 1000; // every 2 minutes
+// Every minute: this is also how new-mail push notifications are detected.
+const POLL_INTERVAL_MS = 60 * 1000;
 const AUTH_FAILURE_PAUSE_MS = 30 * 60 * 1000;
+
+const WATCHED_POLL_INTERVAL_MS =
+	Math.max(1, Number(process.env.GMAIL_WATCHED_POLL_MINUTES) || 1) * 60_000;
+const lastPolled = new Map<string, number>();
 
 /** Mailboxes skipped until a time, after their Google connection failed. */
 const pausedUntil = new Map<string, number>();
@@ -13,9 +18,9 @@ declare global {
 }
 
 /**
- * Keeps Gmail mailboxes without push notifications (no `watch`) in sync:
- * new mail, read/unread changes made in Gmail, blocked senders and rules.
- * Mailboxes with an active watch are left to the Pub/Sub webhook.
+ * Keeps every Gmail mailbox in sync: new mail (and new-mail push
+ * notifications), read/unread changes made in Gmail, blocked senders and
+ * rules.
  *
  * In-process like the sibling pollers; guarded via globalThis so dev
  * hot-reload doesn't stack intervals.
@@ -38,9 +43,12 @@ export function startGmailHistoryPoller() {
 		running = true;
 		try {
 			const mailboxes = await db.mailbox.findMany({
-				where: { provider: "GOOGLE", watchEnabled: false },
+				// Also mailboxes with Pub/Sub watch, as a fallback for missed
+				// pushes. Overlap is safe (history claims, rule logs, push log).
+				where: { provider: "GOOGLE" },
 				select: {
 					id: true,
+					watchEnabled: true,
 					accountId: true,
 					email: true,
 					userId: true,
@@ -52,6 +60,16 @@ export function startGmailHistoryPoller() {
 				if ((pausedUntil.get(mailbox.id) ?? 0) > now) {
 					continue;
 				}
+				// With Gmail push working, watched mailboxes need polling only
+				// as a safety net (GMAIL_WATCHED_POLL_MINUTES, default 1).
+				if (
+					mailbox.watchEnabled &&
+					now - (lastPolled.get(mailbox.id) ?? 0) <
+						WATCHED_POLL_INTERVAL_MS - 5_000
+				) {
+					continue;
+				}
+				lastPolled.set(mailbox.id, now);
 				try {
 					await syncGmailHistory(mailbox);
 					pausedUntil.delete(mailbox.id);

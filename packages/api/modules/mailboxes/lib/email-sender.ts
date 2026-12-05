@@ -1,6 +1,11 @@
-import { sendMessage } from "./gmail-client";
+import { sendMessage, sendMimeMessage } from "./gmail-client";
 import { sendImapEmail } from "./imap-provider";
-import { sendOutlookMessage } from "./outlook-client";
+import type { OutgoingFile } from "./mail-provider-types";
+import { buildMimeMessage } from "./mime-builder";
+import {
+	sendOutlookMessage,
+	sendOutlookMessageWithAttachments,
+} from "./outlook-client";
 import { looksLikeHtml, sanitizeOutboundHtml } from "./sanitize-html";
 
 /** RFC 2045 base64 encoding for a body part (76-char lines). */
@@ -111,6 +116,8 @@ export interface SendEmailInput {
 	bcc?: string | null;
 	subject: string;
 	body: string;
+	/** Real file attachments (all providers). */
+	attachments?: OutgoingFile[];
 }
 
 /**
@@ -153,12 +160,45 @@ export async function sendEmailForMailbox(
 	provider: SendProvider,
 	input: SendEmailInput,
 ): Promise<{ messageId: string | null }> {
-	if (provider === "GOOGLE") {
-		return sendEmailViaGmail(input);
-	}
-
 	const isHtml = looksLikeHtml(input.body);
 	const body = isHtml ? sanitizeOutboundHtml(input.body) : input.body;
+	const attachments = input.attachments ?? [];
+
+	if (provider === "GOOGLE") {
+		if (attachments.length === 0) {
+			return sendEmailViaGmail(input);
+		}
+		const sent = await sendMimeMessage(
+			input.accountId,
+			buildMimeMessage({
+				from: input.from,
+				to: input.to,
+				cc: input.cc ?? undefined,
+				bcc: input.bcc ?? undefined,
+				subject: input.subject,
+				body,
+				isHtml,
+				attachments,
+			}),
+		);
+		return { messageId: sent.id ?? null };
+	}
+
+	if (provider === "OUTLOOK" && attachments.length > 0) {
+		await sendOutlookMessageWithAttachments(
+			input.accountId,
+			{
+				to: input.to,
+				cc: input.cc ?? undefined,
+				bcc: input.bcc ?? undefined,
+				subject: input.subject,
+				body,
+				isHtml,
+			},
+			attachments,
+		);
+		return { messageId: null };
+	}
 
 	if (provider === "OUTLOOK") {
 		await sendOutlookMessage(input.accountId, {
@@ -181,5 +221,6 @@ export async function sendEmailForMailbox(
 		subject: input.subject,
 		text: isHtml ? htmlToPlainText(body) || " " : body,
 		html: isHtml ? body : undefined,
+		attachments,
 	});
 }

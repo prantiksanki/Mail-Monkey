@@ -40,6 +40,8 @@ import '../../features/settings/connect_imap_screen.dart';
 import '../../features/settings/danger_zone_screen.dart';
 import '../../features/settings/force_password_change_screen.dart';
 import '../../features/settings/general_settings_screen.dart';
+import '../../features/settings/notification_preferences_screen.dart';
+import '../../features/settings/avatar_customizer_screen.dart';
 import '../../features/settings/integrations_settings_screen.dart';
 import '../../features/settings/mailboxes_settings_screen.dart';
 import '../../features/settings/security_settings_screen.dart';
@@ -51,11 +53,7 @@ import 'routes.dart';
 final appRouterProvider = Provider<GoRouter>((ref) {
   // Re-evaluate redirects whenever the auth state changes.
   final authChanges = ValueNotifier<AsyncValue<Object?>>(const AsyncLoading());
-  ref.listen(
-    authControllerProvider,
-    (_, next) => authChanges.value = next,
-    fireImmediately: true,
-  );
+  ref.listen(authControllerProvider, (_, next) => authChanges.value = next, fireImmediately: true);
   ref.onDispose(authChanges.dispose);
 
   return GoRouter(
@@ -105,11 +103,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => DirectoryScreen(initialTab: state.uri.queryParameters['view'] == 'blocked' ? 3 : 0),
       ),
       GoRoute(path: Routes.profile, builder: (_, _) => const ProfileScreen()),
-      GoRoute(path: Routes.newChat, builder: (_, _) => const NewChatScreen()),
+      GoRoute(
+        path: Routes.newChat,
+        builder: (_, state) => NewChatScreen(initialTo: state.uri.queryParameters['to']),
+      ),
       GoRoute(path: Routes.voiceAssistant, builder: (_, _) => const VoiceAssistantScreen()),
       GoRoute(
         path: Routes.chat,
-        builder: (_, state) => ConversationScreen(organizationId: state.pathParameters['id']!),
+        builder: (_, state) => ConversationScreen(
+          organizationId: state.pathParameters['id']!,
+          initialMessageId: state.uri.queryParameters['message'],
+        ),
       ),
       GoRoute(
         path: Routes.inbox,
@@ -127,11 +131,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: Routes.compose,
-        builder: (_, state) => ComposeScreen(
-          args: state.extra is ComposeArgs
-              ? state.extra! as ComposeArgs
-              : const ComposeArgs(),
-        ),
+        builder: (_, state) =>
+            ComposeScreen(args: state.extra is ComposeArgs ? state.extra! as ComposeArgs : const ComposeArgs()),
       ),
       GoRoute(path: Routes.drafts, builder: (_, _) => const DraftsScreen()),
       GoRoute(path: Routes.scheduled, builder: (_, _) => const ScheduledScreen()),
@@ -140,7 +141,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.activity, builder: (_, _) => const ActivityScreen()),
       GoRoute(path: Routes.notifications, builder: (_, _) => const NotificationsScreen()),
 
-      GoRoute(path: Routes.ruleEdit, builder: (_, state) => RuleEditorScreen(initial: state.extra)),
+      GoRoute(
+        path: Routes.ruleEdit,
+        builder: (_, state) => RuleEditorScreen(initial: state.extra),
+      ),
       GoRoute(path: Routes.rulesAssistant, builder: (_, _) => const RulesAssistantScreen()),
       GoRoute(path: Routes.aiAssistant, builder: (_, _) => const AssistantScreen()),
       GoRoute(
@@ -155,11 +159,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.onboarding, builder: (_, _) => const OnboardingScreen()),
       GoRoute(path: Routes.forcePasswordChange, builder: (_, _) => const ForcePasswordChangeScreen()),
       GoRoute(path: Routes.bills, builder: (_, _) => const BillsScreen()),
-      GoRoute(path: Routes.bill, builder: (_, state) => BillDetailScreen(id: state.pathParameters['id']!)),
+      GoRoute(
+        path: Routes.bill,
+        builder: (_, state) => BillDetailScreen(id: state.pathParameters['id']!),
+      ),
       GoRoute(path: Routes.myPage, builder: (_, _) => const MyPageScreen()),
       GoRoute(path: Routes.bookings, builder: (_, _) => const BookingsScreen()),
       GoRoute(path: Routes.settings, builder: (_, _) => const SettingsScreen()),
       GoRoute(path: Routes.settingsGeneral, builder: (_, _) => const GeneralSettingsScreen()),
+      GoRoute(path: Routes.settingsNotifications, builder: (_, _) => const NotificationPreferencesScreen()),
+      GoRoute(path: Routes.settingsAvatar, builder: (_, _) => const AvatarCustomizerScreen()),
       GoRoute(path: Routes.settingsSecurity, builder: (_, _) => const SecuritySettingsScreen()),
       GoRoute(path: Routes.settingsMailboxes, builder: (_, _) => const MailboxesSettingsScreen()),
       GoRoute(path: Routes.connectMailbox, builder: (_, _) => const ConnectImapScreen()),

@@ -45,11 +45,7 @@ class ConversationService {
     final data = asMap(
       await _api.get(
         '${_mb(mailboxId)}/conversations/${Uri.encodeComponent(organizationId)}/messages',
-        query: {
-          'search': search,
-          'before': before?.toUtc().toIso8601String(),
-          'limit': limit,
-        },
+        query: {'search': search, 'before': before?.toUtc().toIso8601String(), 'limit': limit},
       ),
     );
     return (
@@ -58,10 +54,9 @@ class ConversationService {
     );
   }
 
-  Future<OrganizationDetail> organization(String mailboxId, String organizationId) async =>
-      OrganizationDetail.fromJson(
-        asMap(await _api.get('${_mb(mailboxId)}/organizations/${Uri.encodeComponent(organizationId)}')),
-      );
+  Future<OrganizationDetail> organization(String mailboxId, String organizationId) async => OrganizationDetail.fromJson(
+    asMap(await _api.get('${_mb(mailboxId)}/organizations/${Uri.encodeComponent(organizationId)}')),
+  );
 
   Future<({List<DirectorySender> senders, int total})> senders(
     String mailboxId, {
@@ -70,15 +65,9 @@ class ConversationService {
     int offset = 0,
   }) async {
     final data = asMap(
-      await _api.get(
-        '${_mb(mailboxId)}/senders',
-        query: {'search': search, 'limit': limit, 'offset': offset},
-      ),
+      await _api.get('${_mb(mailboxId)}/senders', query: {'search': search, 'limit': limit, 'offset': offset}),
     );
-    return (
-      senders: asMapList(data['senders']).map(DirectorySender.fromJson).toList(),
-      total: readInt(data, 'total'),
-    );
+    return (senders: asMapList(data['senders']).map(DirectorySender.fromJson).toList(), total: readInt(data, 'total'));
   }
 
   Future<void> markConversationRead(String mailboxId, String organizationId) => _api.post(
@@ -88,12 +77,8 @@ class ConversationService {
 
   /// Cached AI summaries; the server generates the missing ones (max 20).
   Future<Map<String, String?>> summarize(String mailboxId, List<String> emailIds) async {
-    final data = asMap(
-      await _api.post('/ai/summarize-emails', body: {'mailboxId': mailboxId, 'emailIds': emailIds}),
-    );
-    return {
-      for (final s in asMapList(data['summaries'])) readString(s, 'id'): readStringOrNull(s, 'summary'),
-    };
+    final data = asMap(await _api.post('/ai/summarize-emails', body: {'mailboxId': mailboxId, 'emailIds': emailIds}));
+    return {for (final s in asMapList(data['summaries'])) readString(s, 'id'): readStringOrNull(s, 'summary')};
   }
 
   /// 3–4 complete replies from a short instruction. Sends nothing.
@@ -111,9 +96,20 @@ class ConversationService {
   ).map(SmartReplyOption.fromJson).toList();
 
   /// Sends a confirmed reply in the original provider thread.
-  Future<void> reply(String mailboxId, {required String messageId, required String body}) => _api.post(
+  /// [attachments] go out as real email attachments (Gmail), in the thread.
+  Future<void> reply(
+    String mailboxId, {
+    required String messageId,
+    required String body,
+    List<OutgoingAttachment> attachments = const [],
+    void Function(int sent, int total)? onSendProgress,
+  }) => _api.post(
     '${_mb(mailboxId)}/inbox/${Uri.encodeComponent(messageId)}/reply',
-    body: {'body': body},
+    body: {
+      'body': body,
+      if (attachments.isNotEmpty) 'attachments': [for (final a in attachments) a.toJson()],
+    },
+    onSendProgress: onSendProgress,
   );
 
   /// Chat-list tabs: built-in views, AI categories and rule labels.
@@ -122,15 +118,11 @@ class ConversationService {
   ).map(CategoryTab.fromJson).toList();
 
   /// Empty [name] restores the original name. The email address never changes.
-  Future<void> renameConversation(String mailboxId, String organizationId, String name) => _api.post(
-    '${_mb(mailboxId)}/organizations/${Uri.encodeComponent(organizationId)}/rename',
-    body: {'name': name},
-  );
+  Future<void> renameConversation(String mailboxId, String organizationId, String name) =>
+      _api.post('${_mb(mailboxId)}/organizations/${Uri.encodeComponent(organizationId)}/rename', body: {'name': name});
 
-  Future<void> renameSender(String mailboxId, String senderId, String name) => _api.post(
-    '${_mb(mailboxId)}/senders/${Uri.encodeComponent(senderId)}/rename',
-    body: {'name': name},
-  );
+  Future<void> renameSender(String mailboxId, String senderId, String name) =>
+      _api.post('${_mb(mailboxId)}/senders/${Uri.encodeComponent(senderId)}/rename', body: {'name': name});
 
   Future<void> blockSender(String mailboxId, String email) =>
       _api.post('${_mb(mailboxId)}/blocked-senders', body: {'email': email});
@@ -149,11 +141,19 @@ class ConversationService {
     required String to,
     required String subject,
     required String body,
+    List<OutgoingAttachment> attachments = const [],
+    void Function(int sent, int total)? onSendProgress,
   }) async => readStringOrNull(
     asMap(
       await _api.post(
         '${_mb(mailboxId)}/conversations/start',
-        body: {'to': to, 'subject': subject, 'body': body},
+        body: {
+          'to': to,
+          'subject': subject,
+          'body': body,
+          if (attachments.isNotEmpty) 'attachments': [for (final a in attachments) a.toJson()],
+        },
+        onSendProgress: onSendProgress,
       ),
     ),
     'organizationId',
@@ -174,21 +174,15 @@ class ConversationService {
     return base64Url.decode(base64Url.normalize(readString(data, 'data')));
   }
 
-  Future<void> forward(String mailboxId, {required String messageId, required String to, String? note}) =>
-      _api.post(
-        '${_mb(mailboxId)}/conversation-messages/${Uri.encodeComponent(messageId)}/forward',
-        body: {'to': to, if (note != null && note.isNotEmpty) 'note': note},
-      );
+  Future<void> forward(String mailboxId, {required String messageId, required String to, String? note}) => _api.post(
+    '${_mb(mailboxId)}/conversation-messages/${Uri.encodeComponent(messageId)}/forward',
+    body: {'to': to, if (note != null && note.isNotEmpty) 'note': note},
+  );
 
   /// The user's address book (name ↔ email); the assistant looks names up here.
   Future<({List<SavedContact> contacts, int total})> savedContacts({String? search, int offset = 0}) async {
-    final data = asMap(
-      await _api.get('/saved-contacts', query: {'search': search, 'limit': 50, 'offset': offset}),
-    );
-    return (
-      contacts: asMapList(data['contacts']).map(SavedContact.fromJson).toList(),
-      total: readInt(data, 'total'),
-    );
+    final data = asMap(await _api.get('/saved-contacts', query: {'search': search, 'limit': 50, 'offset': offset}));
+    return (contacts: asMapList(data['contacts']).map(SavedContact.fromJson).toList(), total: readInt(data, 'total'));
   }
 
   /// Creates the contact, or updates it when [id] is given.
@@ -198,4 +192,19 @@ class ConversationService {
 
   Future<void> deleteContact(String id) =>
       _api.post('/saved-contacts/${Uri.encodeComponent(id)}/delete', body: <String, dynamic>{});
+}
+
+/// A file the user attached to an outgoing email.
+class OutgoingAttachment {
+  const OutgoingAttachment({required this.name, required this.mimeType, required this.bytes});
+
+  final String name;
+  final String mimeType;
+  final List<int> bytes;
+
+  int get size => bytes.length;
+  bool get isImage => mimeType.startsWith('image/');
+  bool get isVideo => mimeType.startsWith('video/');
+
+  JsonMap toJson() => {'filename': name, 'mimeType': mimeType, 'data': base64Encode(bytes)};
 }
