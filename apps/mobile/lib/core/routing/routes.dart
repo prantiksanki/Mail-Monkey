@@ -58,6 +58,8 @@ abstract final class Routes {
   static const settingsAvatar = '/settings/avatar';
   static const settingsAvatarStudio = '/settings/avatar-studio';
   static const settingsSecurity = '/settings/security';
+  static const settingsPrivacy = '/settings/privacy';
+  static const settingsAppLock = '/settings/privacy/app-lock';
   static const settingsMailboxes = '/settings/mailboxes';
   static const settingsIntegrations = '/settings/integrations';
   static const settingsBilling = '/settings/billing';

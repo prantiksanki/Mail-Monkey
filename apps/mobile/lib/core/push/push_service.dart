@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/app_lock/app_lock_controller.dart';
 import '../../features/mail/mail_providers.dart';
 import '../../services/push_api.dart';
 import '../config/env.dart';
@@ -236,11 +237,17 @@ class PushService {
     if (n == null) return;
     final channel = _channels[n.android?.channelId] ?? _channels['new_mail']!;
     final key = message.data['messageId'] ?? message.data['eventId'] ?? message.messageId;
+    // App Lock "hide notification content" (the server also sends a minimal
+    // preview; this covers anything shown by the app itself).
+    final hide =
+        message.data['type'] == 'new_email' && _ref.read(appLockControllerProvider.notifier).hidesNotificationContent;
+    final title = hide ? 'New email' : n.title;
+    final body = hide ? 'You have a new email in Mail Monkey.' : n.body;
     unawaited(
       _local.show(
         id: key.hashCode,
-        title: n.title,
-        body: n.body,
+        title: title,
+        body: body,
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             channel.id,
@@ -250,7 +257,7 @@ class PushService {
             priority: channel.importance == Importance.high ? Priority.high : Priority.defaultPriority,
             playSound: channel.playSound,
             enableVibration: channel.enableVibration,
-            styleInformation: BigTextStyleInformation(n.body ?? ''),
+            styleInformation: BigTextStyleInformation(body ?? ''),
           ),
           iOS: DarwinNotificationDetails(presentSound: channel.playSound),
         ),

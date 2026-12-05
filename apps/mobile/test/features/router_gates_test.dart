@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mail_monkey/app.dart';
 import 'package:mail_monkey/core/providers.dart';
 import 'package:mail_monkey/core/security/token_store.dart';
+import 'package:mail_monkey/features/app_lock/app_lock_controller.dart';
+import 'package:mail_monkey/features/app_lock/app_lock_settings.dart';
 import 'package:mail_monkey/features/auth/auth_controller.dart';
 import 'package:mail_monkey/features/mail/mail_providers.dart';
 import 'package:mail_monkey/features/onboarding/onboarding_screen.dart';
@@ -36,6 +38,7 @@ Future<void> _pump(WidgetTester tester, AppSession? session) async {
     ProviderScope(
       overrides: [
         tokenStoreProvider.overrideWithValue(MemoryTokenStore()),
+        appLockStoreProvider.overrideWithValue(MemoryAppLockStore()),
         authControllerProvider.overrideWith(() => _FixedAuth(session)),
         mailboxesProvider.overrideWith((ref) async => const <Mailbox>[]),
       ],

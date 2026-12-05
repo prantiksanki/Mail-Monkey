@@ -29,6 +29,7 @@ class SettingsScreen extends ConsumerWidget {
           entry(Icons.extension_outlined, 'Integrations', 'Telegram, Zoom, Zoho Meeting', Routes.settingsIntegrations),
           entry(Icons.credit_card, 'Billing', 'Plan and payments', Routes.settingsBilling),
           entry(Icons.lock_outline, 'Security', 'Sign-in methods, two-factor, sessions', Routes.settingsSecurity),
+          entry(Icons.fingerprint, 'Privacy', 'App Lock with fingerprint or Face ID', Routes.settingsPrivacy),
           if (user?.isCreator ?? false) ...[
             entry(Icons.person_pin_outlined, 'My Page', 'Public profile, links, booking, design', Routes.myPage),
           ],
