@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/conversation.dart';
 import '../../services/conversation_service.dart';
+import '../../shared/widgets/glass.dart';
 import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/state_views.dart';
 import 'attachments.dart';
@@ -321,56 +322,82 @@ class _SmartReplyBarState extends ConsumerState<SmartReplyBar> {
         ),
       );
     }
-    return Material(
-      color: theme.colorScheme.surface.withValues(alpha: 0.85),
-      elevation: 3,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(6, 6, 8, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AttachmentStrip(files: _files, onRemove: (i) => setState(() => _files.removeAt(i))),
-              if (_sending) ...[
-                LinearProgressIndicator(value: _progress == 0 ? null : _progress),
-                const SizedBox(height: 4),
-              ],
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  IconButton(
+    // Floating glass pieces over the chat, no bar behind them: attach, a pill
+    // for the text and send.
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AttachmentStrip(files: _files, onRemove: (i) => setState(() => _files.removeAt(i))),
+            if (_sending) ...[
+              LinearProgressIndicator(value: _progress == 0 ? null : _progress),
+              const SizedBox(height: 4),
+            ],
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                GlassCircle(
+                  child: IconButton(
                     tooltip: 'Attach files',
                     onPressed: _sending ? null : _attach,
-                    icon: const Icon(Icons.attach_file),
+                    icon: const Icon(Icons.attach_file_rounded),
                   ),
-                  Expanded(
-                    child: TextField(
-                      controller: _text,
-                      focusNode: _focus,
-                      minLines: 1,
-                      maxLines: 5,
-                      maxLength: 20000,
-                      enabled: !_sending,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(
-                        hintText: target == null ? 'Write an email…' : 'Reply…',
-                        counterText: '',
-                        isDense: true,
-                      ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: GlassSurface(
+                    radius: 26,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _text,
+                            focusNode: _focus,
+                            minLines: 1,
+                            maxLines: 5,
+                            maxLength: 20000,
+                            enabled: !_sending,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: InputDecoration(
+                              hintText: target == null ? 'Write an email…' : 'Reply…',
+                              counterText: '',
+                              isDense: true,
+                              filled: false,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: const EdgeInsets.fromLTRB(18, 14, 8, 14),
+                            ),
+                          ),
+                        ),
+                        // AI drafts need an email to reply to.
+                        if (target != null)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 5, bottom: 5),
+                            child: _AiDraftButton(
+                              busy: _generating,
+                              onPressed: _generating || _sending ? null : _generate,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  // AI drafts need an email to reply to.
-                  if (target != null) ...[
-                    const SizedBox(width: 6),
-                    _AiDraftButton(busy: _generating, onPressed: _generating || _sending ? null : _generate),
-                  ],
-                  const SizedBox(width: 6),
-                  IconButton.filled(tooltip: 'Send', onPressed: _canSend ? _send : null, icon: const Icon(Icons.send)),
-                ],
-              ),
-            ],
-          ),
+                ),
+                const SizedBox(width: 10),
+                GlassCircle(
+                  child: IconButton(
+                    tooltip: 'Send',
+                    onPressed: _canSend ? _send : null,
+                    icon: Icon(Icons.send_rounded, color: _canSend ? Brand.deep : Brand.inkMuted),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -391,11 +418,11 @@ class _AiDraftButton extends StatelessWidget {
       button: true,
       enabled: onPressed != null,
       child: Container(
-        width: 44,
-        height: 44,
+        width: 38,
+        height: 38,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: const LinearGradient(
+          gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [Brand.sky, Brand.vivid, Brand.deep],

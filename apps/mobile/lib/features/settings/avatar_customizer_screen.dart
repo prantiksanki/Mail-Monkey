@@ -13,6 +13,7 @@ import '../../core/providers.dart';
 import '../../core/routing/routes.dart';
 import '../../models/json.dart';
 import '../../shared/widgets/state_views.dart';
+import '../../shared/widgets/user_avatar.dart';
 import '../auth/auth_controller.dart';
 
 /// Generated profile avatars (`/users/avatar/*`, shared with the website).
@@ -218,11 +219,7 @@ class _AvatarCustomizerScreenState extends ConsumerState<AvatarCustomizerScreen>
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text('Current: ', style: theme.textTheme.bodySmall),
-                    CircleAvatar(
-                      radius: 14,
-                      backgroundImage: current == null ? null : NetworkImage(current),
-                      child: current == null ? Text(user?.initials ?? '', style: const TextStyle(fontSize: 10)) : null,
-                    ),
+                    UserAvatar(url: current, initials: user?.initials ?? '', radius: 14),
                   ],
                 ),
                 const SizedBox(height: 16),

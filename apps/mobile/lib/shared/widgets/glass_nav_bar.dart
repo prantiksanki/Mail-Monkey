@@ -516,7 +516,7 @@ class _AssistantButton extends StatelessWidget {
       gradient: const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xCCFFFFFF), Color(0x66C8F1FF)],
+        colors: [Color(0x80FFFFFF), Color(0x40C8F1FF)],
       ),
       border: Border.all(color: Colors.white, width: 1.4),
       boxShadow: const [

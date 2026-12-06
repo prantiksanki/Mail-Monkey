@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/config/env.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/mailbox_switcher.dart';
+import '../../shared/widgets/user_avatar.dart';
 import '../auth/auth_controller.dart';
 import '../settings/push_settings_tile.dart';
 import '../../shared/widgets/glass.dart';
@@ -19,12 +21,8 @@ class ProfileScreen extends ConsumerWidget {
     final user = ref.watch(authControllerProvider).value?.user;
     final image = Env.imageUrl(user?.image);
 
-    Widget entry(IconData icon, String title, String route) => ListTile(
-      leading: Icon(icon),
-      title: Text(title),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => context.push(route),
-    );
+    Widget entry(IconData icon, String title, String route) =>
+        GlassNavRow(icon: icon, title: title, onTap: () => context.push(route));
 
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
@@ -35,29 +33,31 @@ class ProfileScreen extends ConsumerWidget {
             GlassTile(
               child: ListTile(
                 contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                leading: CircleAvatar(
-                  radius: 28,
-                  backgroundImage: image == null ? null : NetworkImage(image),
-                  child: image == null ? Text(user.initials) : null,
+                leading: UserAvatar(url: image, initials: user.initials, radius: 28),
+                title: Text(
+                  user.name.isEmpty ? user.email : user.name,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                 ),
-                title: Text(user.name.isEmpty ? user.email : user.name, style: Theme.of(context).textTheme.titleMedium),
-                subtitle: Text(user.email),
-                trailing: TextButton(onPressed: () => context.push(Routes.settingsGeneral), child: const Text('Edit')),
+                subtitle: Text(user.name.isEmpty ? 'Edit profile' : '${user.email}  ·  Edit profile'),
+                trailing: const Icon(Icons.chevron_right_rounded, size: 26, color: Brand.inkMuted),
+                onTap: () => context.push(Routes.settingsGeneral),
               ),
             ),
-          const _Header('Mailbox'),
+          const GlassSectionTitle('Mailbox'),
           const GlassGroup(
             children: [Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: MailboxSwitcher())],
           ),
-          const _Header('Notifications'),
+          const GlassSectionTitle('Notifications'),
           GlassGroup(
+            inset: GlassNavRow.inset,
             children: [
               const PushSettingsTile(),
               entry(Icons.tune, 'Notification preferences', Routes.settingsNotifications),
             ],
           ),
-          const _Header('Workspace'),
+          const GlassSectionTitle('Workspace'),
           GlassGroup(
+            inset: GlassNavRow.inset,
             children: [
               entry(Icons.contacts_outlined, 'Contacts', Routes.directory),
               entry(Icons.block, 'Blocked senders', Routes.blockedSenders),
@@ -65,8 +65,9 @@ class ProfileScreen extends ConsumerWidget {
               entry(Icons.notifications_outlined, 'Notifications', Routes.notifications),
             ],
           ),
-          const _Header('Settings'),
+          const GlassSectionTitle('Settings'),
           GlassGroup(
+            inset: GlassNavRow.inset,
             children: [
               entry(Icons.person_outline, 'General', Routes.settingsGeneral),
               entry(Icons.notifications_active_outlined, 'Notifications', Routes.settingsNotifications),
@@ -78,28 +79,14 @@ class ProfileScreen extends ConsumerWidget {
             ],
           ),
           if (user?.isAdmin ?? false) ...[
-            const _Header('Admin'),
-            GlassGroup(children: [entry(Icons.admin_panel_settings_outlined, 'Admin', Routes.adminUsers)]),
+            const GlassSectionTitle('Admin'),
+            GlassGroup(
+              inset: GlassNavRow.inset,
+              children: [entry(Icons.admin_panel_settings_outlined, 'Admin', Routes.adminUsers)],
+            ),
           ],
         ],
       ),
     );
   }
-}
-
-class _Header extends StatelessWidget {
-  const _Header(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-    child: Text(
-      text.toUpperCase(),
-      style: Theme.of(
-        context,
-      ).textTheme.labelSmall?.copyWith(letterSpacing: 1.1, color: Theme.of(context).colorScheme.onSurface),
-    ),
-  );
 }

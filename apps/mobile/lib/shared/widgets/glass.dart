@@ -3,7 +3,9 @@ import 'dart:ui';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_backgrounds.dart';
 import '../../core/theme/app_theme.dart';
+import 'theme_backdrop.dart';
 import 'glass_shine_card.dart';
 import 'waves_background.dart';
 
@@ -15,7 +17,13 @@ class GlassBackground extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => WavesBackground(veil: 0.24, veilBottom: 0.46, child: child);
+  Widget build(BuildContext context) => ValueListenableBuilder<AppBackground>(
+    valueListenable: AppBackdrop.current,
+    builder: (_, background, _) => switch (background.kind) {
+      BackdropKind.waves => WavesBackground(veil: background.veilTop, veilBottom: background.veilBottom, child: child),
+      _ => ThemeBackdrop(background: background, child: child),
+    },
+  );
 }
 
 /// A frosted pane for controls that float: blur, translucent white and a rim.
@@ -32,24 +40,62 @@ class GlassSurface extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: borderRadius,
-        boxShadow: const [BoxShadow(color: Color(0x1F007EA1), blurRadius: 16, blurStyle: BlurStyle.outer)],
+        boxShadow: const [BoxShadow(color: Color(0x33007EA1), blurRadius: 22, blurStyle: BlurStyle.outer)],
       ),
       child: ClipRRect(
         borderRadius: borderRadius,
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          // Strong blur with the colours lifted, so what is behind glows
+          // through instead of being washed out.
+          filter: ImageFilter.compose(
+            outer: const ColorFilter.matrix(<double>[
+              1.25, -0.1, -0.1, 0, 8, //
+              -0.1, 1.25, -0.1, 0, 8,
+              -0.1, -0.1, 1.25, 0, 8,
+              0, 0, 0, 1, 0,
+            ]),
+            inner: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          ),
           child: DecoratedBox(
             position: DecorationPosition.foreground,
             decoration: BoxDecoration(
               borderRadius: borderRadius,
-              border: Border.all(color: Colors.white, width: 1.2),
+              border: Border.all(color: const Color(0xE6FFFFFF), width: 1.2),
             ),
-            child: ColoredBox(color: const Color(0x99FFFFFF), child: child),
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                // Light falls from the top left and fades to clear glass.
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0x4DFFFFFF), Color(0x14FFFFFF), Color(0x33FFFFFF)],
+                  stops: [0, 0.5, 1],
+                ),
+              ),
+              child: child,
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// A round glass button, as in the header of a messaging app.
+class GlassCircle extends StatelessWidget {
+  const GlassCircle({super.key, required this.child, this.size = 48});
+
+  final Widget child;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => GlassSurface(
+    radius: size / 2,
+    child: SizedBox.square(
+      dimension: size,
+      child: Center(child: child),
+    ),
+  );
 }
 
 /// A glass card around one row of a list.
@@ -65,18 +111,99 @@ class GlassTile extends StatelessWidget {
   );
 }
 
+/// A small glass tile with an outlined icon, the mark at the start of a menu row.
+class GlassIconTile extends StatelessWidget {
+  const GlassIconTile(this.icon, {super.key, this.color = Brand.ink});
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 42,
+    height: 42,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(14),
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0x80FFFFFF), Color(0x1AFFFFFF)],
+      ),
+      border: Border.all(color: Colors.white, width: 1.2),
+      boxShadow: const [BoxShadow(color: Color(0x26007EA1), blurRadius: 8, offset: Offset(0, 3))],
+    ),
+    child: Icon(icon, size: 23, color: color),
+  );
+}
+
+/// One row of a menu: a glass icon tile, the title (and a line under it) and a
+/// chevron. Put these in a [GlassGroup] with `inset: GlassNavRow.inset`.
+class GlassNavRow extends StatelessWidget {
+  const GlassNavRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.onTap,
+    this.danger = false,
+  });
+
+  /// Where a divider between rows should start, to line up with the titles.
+  static const inset = 74.0;
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    onTap: onTap,
+    minVerticalPadding: 10,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+    leading: GlassIconTile(icon, color: danger ? Brand.danger : Brand.ink),
+    title: Text(
+      title,
+      style: TextStyle(fontWeight: FontWeight.w600, color: danger ? Brand.danger : Brand.ink),
+    ),
+    subtitle: subtitle == null ? null : Text(subtitle!),
+    trailing: const Icon(Icons.chevron_right_rounded, size: 26, color: Brand.inkMuted),
+  );
+}
+
+/// A small heading above a group of rows.
+class GlassSectionTitle extends StatelessWidget {
+  const GlassSectionTitle(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(28, 22, 20, 6),
+    child: Text(
+      title,
+      style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Brand.inkMuted, fontWeight: FontWeight.w600),
+    ),
+  );
+}
+
 /// Related rows on one glass card with inset hairlines, as in iOS settings.
 class GlassGroup extends StatelessWidget {
-  const GlassGroup({super.key, required this.children});
+  const GlassGroup({super.key, required this.children, this.inset = 16});
 
   final List<Widget> children;
+
+  /// Where the hairlines between rows start.
+  final double inset;
 
   @override
   Widget build(BuildContext context) => GlassTile(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (i, child) in children.indexed) ...[if (i > 0) const Divider(indent: 16), child],
+        for (final (i, child) in children.indexed) ...[if (i > 0) Divider(indent: inset), child],
       ],
     ),
   );
@@ -93,7 +220,7 @@ class GlassBackIcon extends StatelessWidget {
     alignment: Alignment.center,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
-      color: const Color(0xB3FFFFFF),
+      color: const Color(0x40FFFFFF),
       border: Border.all(color: Colors.white, width: 1.2),
       boxShadow: const [BoxShadow(color: Color(0x29007EA1), blurRadius: 10, offset: Offset(0, 3))],
     ),

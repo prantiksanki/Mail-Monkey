@@ -39,6 +39,7 @@ abstract final class Routes {
   static const ruleEdit = '/rules/edit';
   static const rulesAssistant = '/rules/assistant';
   static const customizedRules = '/rules/customized';
+  static const activeRules = '/rules/active';
   static const aiAssistant = '/ai';
   static const aiChat = '/ai/chat/:id';
   static const voiceCompose = '/voice';
@@ -59,6 +60,7 @@ abstract final class Routes {
   static const settingsAvatarStudio = '/settings/avatar-studio';
   static const settingsSecurity = '/settings/security';
   static const settingsPrivacy = '/settings/privacy';
+  static const settingsBackground = '/settings/background';
   static const settingsAppLock = '/settings/privacy/app-lock';
   static const settingsMailboxes = '/settings/mailboxes';
   static const settingsIntegrations = '/settings/integrations';

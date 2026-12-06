@@ -2,15 +2,74 @@ import 'package:flutter/material.dart';
 
 import '../../shared/widgets/glass.dart';
 
-/// Mail Monkey mobile palette: white with premium blues, deepest to palest.
+/// The accent colours of the app, from deepest to palest. They follow the
+/// chosen background: the blue ones below are the default sky.
+class BrandPalette {
+  const BrandPalette({
+    required this.deep,
+    required this.vivid,
+    required this.sky,
+    required this.aqua,
+    required this.soft,
+    required this.pale,
+    required this.mist,
+  });
+
+  /// The default blues.
+  static const blue = BrandPalette(
+    deep: Color(0xFF007EA1),
+    vivid: Color(0xFF009CC9),
+    sky: Color(0xFF3BCFFA),
+    aqua: Color(0xFF53D8FD),
+    soft: Color(0xFF8EE0F9),
+    pale: Color(0xFFB3EEFD),
+    mist: Color(0xFFC8F1FF),
+  );
+
+  /// A palette in one hue (0-360), as saturated as [saturation] (0-1) allows.
+  /// Deep shades stay dark enough to read as text on white glass.
+  factory BrandPalette.fromHue(double hue, double saturation) {
+    final s = saturation.clamp(0.35, 1.0);
+    Color tone(double lightness, [double satScale = 1]) =>
+        HSLColor.fromAHSL(1, hue % 360, (s * satScale).clamp(0.0, 1.0), lightness).toColor();
+    return BrandPalette(
+      deep: tone(0.31),
+      vivid: tone(0.39),
+      sky: tone(0.62),
+      aqua: tone(0.68),
+      soft: tone(0.76),
+      pale: tone(0.85),
+      mist: tone(0.91, 0.9),
+    );
+  }
+
+  final Color deep;
+  final Color vivid;
+  final Color sky;
+  final Color aqua;
+  final Color soft;
+  final Color pale;
+  final Color mist;
+}
+
+/// Mail Monkey mobile palette: white with the accent shades of the chosen
+/// background (premium blues by default). The accents are read when a widget
+/// builds, and the whole app is rebuilt when the background changes.
 abstract final class Brand {
-  static const deep = Color(0xFF007EA1);
-  static const vivid = Color(0xFF009CC9);
-  static const sky = Color(0xFF3BCFFA);
-  static const aqua = Color(0xFF53D8FD);
-  static const soft = Color(0xFF8EE0F9);
-  static const pale = Color(0xFFB3EEFD);
-  static const mist = Color(0xFFC8F1FF);
+  static BrandPalette _palette = BrandPalette.blue;
+
+  static BrandPalette get palette => _palette;
+
+  /// Switches every accent colour. The caller rebuilds the app afterwards.
+  static void apply(BrandPalette palette) => _palette = palette;
+
+  static Color get deep => _palette.deep;
+  static Color get vivid => _palette.vivid;
+  static Color get sky => _palette.sky;
+  static Color get aqua => _palette.aqua;
+  static Color get soft => _palette.soft;
+  static Color get pale => _palette.pale;
+  static Color get mist => _palette.mist;
 
   /// Text and icons: a near-black from the same hue family.
   static const ink = Color(0xFF0B2A36);
@@ -18,7 +77,7 @@ abstract final class Brand {
 
   /// The accent for text and filled controls. The deepest swatch, because the
   /// lighter ones are too faint to read on white.
-  static const blue = deep;
+  static Color get blue => deep;
   static const navy = ink;
 
   static const success = Color(0xFF1A7F37);
@@ -84,8 +143,8 @@ abstract final class AppTheme {
 
     const rim = BorderSide(color: Colors.white, width: 1.2);
     const edge = BorderSide(color: Color(0xFFD3EAF4));
-    const frost = Color(0xB3FFFFFF);
-    const sheet = Color(0xF7FFFFFF);
+    const frost = Color(0x4DFFFFFF);
+    const sheet = Color(0xCCFFFFFF);
     const shadow = Color(0x33007EA1);
     final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(26));
     RoundedRectangleBorder rounded(double radius, [BorderSide side = edge]) =>
@@ -117,25 +176,25 @@ abstract final class AppTheme {
         ),
       ),
       cardTheme: CardThemeData(color: frost, elevation: 0, shape: rounded(22, rim), clipBehavior: Clip.antiAlias),
-      listTileTheme: const ListTileThemeData(minVerticalPadding: 12, iconColor: Brand.deep),
+      listTileTheme: ListTileThemeData(minVerticalPadding: 12, iconColor: Brand.deep),
       dividerTheme: const DividerThemeData(color: Color(0x80C3E4F2), space: 1, thickness: 1),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: frost,
         border: field(edge),
         enabledBorder: field(edge),
-        focusedBorder: field(const BorderSide(color: Brand.vivid, width: 1.6)),
+        focusedBorder: field(BorderSide(color: Brand.vivid, width: 1.6)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       ),
       searchBarTheme: const SearchBarThemeData(
         elevation: WidgetStatePropertyAll(0),
-        backgroundColor: WidgetStatePropertyAll(Color(0xD9FFFFFF)),
+        backgroundColor: WidgetStatePropertyAll(Color(0x80FFFFFF)),
         side: WidgetStatePropertyAll(rim),
         padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 16)),
         hintStyle: WidgetStatePropertyAll(TextStyle(color: Brand.inkMuted)),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: const Color(0xCCFFFFFF),
+        backgroundColor: const Color(0x66FFFFFF),
         selectedColor: Brand.deep,
         checkmarkColor: Colors.white,
         side: rim,
@@ -160,7 +219,7 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(50),
-          backgroundColor: const Color(0xCCFFFFFF),
+          backgroundColor: const Color(0x66FFFFFF),
           side: edge,
           shape: pill,
           elevation: 3,
@@ -174,7 +233,7 @@ abstract final class AppTheme {
           textStyle: text.labelLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.2),
         ),
       ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: Brand.deep,
         foregroundColor: Colors.white,
         elevation: 8,
@@ -205,7 +264,7 @@ abstract final class AppTheme {
         dividerColor: Colors.transparent,
         indicatorSize: TabBarIndicatorSize.tab,
         indicator: BoxDecoration(
-          color: const Color(0xE6FFFFFF),
+          color: const Color(0xB3FFFFFF),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: Colors.white),
           boxShadow: const [BoxShadow(color: Color(0x29007EA1), blurRadius: 10, offset: Offset(0, 3))],

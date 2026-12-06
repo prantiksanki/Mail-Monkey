@@ -63,7 +63,7 @@ class EmptyView extends StatelessWidget {
               height: 96,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xB3FFFFFF),
+                color: const Color(0x66FFFFFF),
                 border: Border.all(color: Colors.white, width: 1.5),
                 boxShadow: const [BoxShadow(color: Color(0x29007EA1), blurRadius: 18, offset: Offset(0, 6))],
               ),

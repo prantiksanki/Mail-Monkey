@@ -33,6 +33,8 @@ import '../../features/mail/mail_providers.dart';
 import '../../features/mail/message/message_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/profile/profile_screen.dart';
+import '../../features/rules/active_rules_screen.dart';
+import '../../features/settings/background_settings_screen.dart';
 import '../../features/rules/customized_rules_screen.dart';
 import '../../features/rules/rule_editor_screen.dart';
 import '../../features/rules/rules_screen.dart';
@@ -150,6 +152,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: Routes.rulesAssistant, builder: (_, _) => const RulesAssistantScreen()),
       GoRoute(path: Routes.customizedRules, builder: (_, _) => const CustomizedRulesScreen()),
+      GoRoute(path: Routes.activeRules, builder: (_, _) => const ActiveRulesScreen()),
       GoRoute(path: Routes.aiAssistant, builder: (_, _) => const AssistantScreen()),
       GoRoute(
         path: Routes.aiChat,
@@ -176,6 +179,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.settingsAvatarStudio, builder: (_, _) => const AvatarStudioScreen()),
       GoRoute(path: Routes.settingsSecurity, builder: (_, _) => const SecuritySettingsScreen()),
       GoRoute(path: Routes.settingsPrivacy, builder: (_, _) => const PrivacySettingsScreen()),
+      GoRoute(path: Routes.settingsBackground, builder: (_, _) => const BackgroundSettingsScreen()),
       GoRoute(path: Routes.settingsAppLock, builder: (_, _) => const AppLockSettingsScreen()),
       GoRoute(path: Routes.settingsMailboxes, builder: (_, _) => const MailboxesSettingsScreen()),
       GoRoute(path: Routes.connectMailbox, builder: (_, _) => const ConnectImapScreen()),

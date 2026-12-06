@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../models/conversation.dart';
+import '../../shared/widgets/glass.dart';
+import '../../shared/widgets/glass_menu.dart';
 import '../../shared/widgets/glass_shine_card.dart';
 import '../../shared/widgets/state_views.dart';
 import '../mail/mail_providers.dart';
@@ -250,109 +252,170 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
     final latestSent = messages.where((m) => m.isOutgoing).firstOrNull;
     final newEmailTo = target != null ? null : (_firstAddress(latestSent?.to) ?? org.value?.senders.firstOrNull?.email);
     final theme = Theme.of(context);
+    // Room for the floating header above the first message.
+    final topInset = MediaQuery.paddingOf(context).top + 68;
 
     return ChatBackground(
       child: Scaffold(
-        appBar: AppBar(
-          titleSpacing: 0,
-          title: _searching
-              ? TextField(
-                  controller: _searchField,
-                  autofocus: true,
-                  decoration: const InputDecoration(hintText: 'Search in this conversation', border: InputBorder.none),
-                  onChanged: (v) {
-                    _debounce?.cancel();
-                    _debounce = Timer(const Duration(milliseconds: 350), () => setState(() => _query = v.trim()));
-                  },
-                )
-              : InkWell(
-                  // Tap the name or picture for the sender's details.
-                  onTap: () =>
-                      showSenderProfileSheet(context, mailboxId: mailbox.id, organizationId: widget.organizationId),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Semantics(
-                    button: true,
-                    hint: 'Show sender details',
-                    child: Row(
-                      children: [
-                        OrgAvatar(name: org.value?.name ?? '', radius: 18),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(org.value?.name ?? '…', maxLines: 1, overflow: TextOverflow.ellipsis),
-                              Text(
-                                org.value == null
-                                    ? ''
-                                    : (org.value!.customName != null
-                                          ? org.value!.originalName
-                                          : (org.value!.domain ?? org.value!.senders.firstOrNull?.email ?? '')),
-                                style: theme.textTheme.bodySmall,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+        // The messages scroll behind the floating header.
+        extendBodyBehindAppBar: true,
+        appBar: PreferredSize(
+          preferredSize: const Size.fromHeight(68),
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: Row(
+                children: [
+                  GlassCircle(
+                    child: IconButton(
+                      tooltip: 'Back',
+                      icon: const Icon(Icons.chevron_left_rounded, size: 30),
+                      onPressed: () => context.canPop() ? context.pop() : null,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  // The sender in a glass pill; tap it for their details.
+                  Expanded(
+                    child: GlassSurface(
+                      radius: 28,
+                      child: SizedBox(
+                        height: 48,
+                        child: _searching
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                child: TextField(
+                                  controller: _searchField,
+                                  autofocus: true,
+                                  decoration: const InputDecoration(
+                                    hintText: 'Search in this conversation',
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    filled: false,
+                                  ),
+                                  onChanged: (v) {
+                                    _debounce?.cancel();
+                                    _debounce = Timer(
+                                      const Duration(milliseconds: 350),
+                                      () => setState(() => _query = v.trim()),
+                                    );
+                                  },
+                                ),
+                              )
+                            : InkWell(
+                                onTap: () => showSenderProfileSheet(
+                                  context,
+                                  mailboxId: mailbox.id,
+                                  organizationId: widget.organizationId,
+                                ),
+                                child: Semantics(
+                                  button: true,
+                                  hint: 'Show sender details',
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(6, 0, 16, 0),
+                                    child: Row(
+                                      children: [
+                                        OrgAvatar(name: org.value?.name ?? '', radius: 18),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                org.value?.name ?? '…',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: theme.textTheme.titleSmall?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                              Text(
+                                                org.value == null
+                                                    ? ''
+                                                    : (org.value!.customName != null
+                                                          ? org.value!.originalName
+                                                          : (org.value!.domain ??
+                                                                org.value!.senders.firstOrNull?.email ??
+                                                                '')),
+                                                style: theme.textTheme.labelSmall,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  GlassCircle(
+                    child: IconButton(
+                      tooltip: _searching ? 'Close search' : 'Search this conversation',
+                      icon: Icon(_searching ? Icons.close : Icons.search),
+                      onPressed: () => setState(() {
+                        _searching = !_searching;
+                        _searchField.clear();
+                        _query = '';
+                      }),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  GlassCircle(
+                    child: GlassMenuButton<String>(
+                      icon: const Icon(Icons.more_horiz_rounded),
+                      tooltip: 'Conversation options',
+                      onSelected: (v) {
+                        if (v == 'background') {
+                          unawaited(showChatBackgroundSheet(context, ref));
+                          return;
+                        }
+                        final o = org.value;
+                        if (o == null) return;
+                        if (v == 'rename') unawaited(_rename(o));
+                        if (v == 'block') unawaited(_block(o, messages));
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'rename',
+                          child: ListTile(
+                            leading: Icon(Icons.edit_outlined),
+                            title: Text('Rename contact'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'background',
+                          child: ListTile(
+                            leading: Icon(Icons.wallpaper_outlined),
+                            title: Text('Chat background'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'block',
+                          child: ListTile(
+                            leading: Icon(Icons.block),
+                            title: Text('Block sender'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-          actions: [
-            IconButton(
-              tooltip: _searching ? 'Close search' : 'Search this conversation',
-              icon: Icon(_searching ? Icons.close : Icons.search),
-              onPressed: () => setState(() {
-                _searching = !_searching;
-                _searchField.clear();
-                _query = '';
-              }),
+                ],
+              ),
             ),
-            PopupMenuButton<String>(
-              tooltip: 'Conversation options',
-              enabled: org.value != null,
-              onSelected: (v) {
-                if (v == 'background') {
-                  unawaited(showChatBackgroundSheet(context, ref));
-                  return;
-                }
-                final o = org.value;
-                if (o == null) return;
-                if (v == 'rename') unawaited(_rename(o));
-                if (v == 'block') unawaited(_block(o, messages));
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'rename',
-                  child: ListTile(
-                    leading: Icon(Icons.edit_outlined),
-                    title: Text('Rename contact'),
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'background',
-                  child: ListTile(
-                    leading: Icon(Icons.wallpaper_outlined),
-                    title: Text('Chat background'),
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'block',
-                  child: ListTile(
-                    leading: Icon(Icons.block),
-                    title: Text('Block sender'),
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
         body: Column(
           children: [
@@ -383,7 +446,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
                                   key: _listKey,
                                   controller: _scroll,
                                   reverse: true, // newest at the bottom, like a chat
-                                  padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+                                  padding: EdgeInsets.fromLTRB(10, 12 + topInset, 10, 12),
                                   itemCount: state.messages.length + (state.hasMore ? 1 : 0),
                                   itemBuilder: (context, i) {
                                     if (i >= state.messages.length) {
@@ -416,7 +479,7 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
                                 ),
                               ),
                               Positioned(
-                                top: 0,
+                                top: topInset,
                                 left: 0,
                                 right: 0,
                                 child: IgnorePointer(

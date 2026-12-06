@@ -93,7 +93,7 @@ class _PeakChartCardState extends State<PeakChartCard> with SingleTickerProvider
                       child: Row(
                         children: [
                           Text(_monthly ? 'Monthly' : 'Weekly', style: const TextStyle(color: Brand.ink, fontSize: 13)),
-                          const Icon(Icons.keyboard_arrow_down, size: 18, color: Brand.deep),
+                          Icon(Icons.keyboard_arrow_down, size: 18, color: Brand.deep),
                         ],
                       ),
                     ),

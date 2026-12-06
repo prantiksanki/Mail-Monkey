@@ -140,7 +140,7 @@ class _WheelPainter extends CustomPainter {
               from,
               to,
               [
-                for (final color in const [Brand.mist, Brand.pale, Brand.soft, Brand.aqua])
+                for (final color in [Brand.mist, Brand.pale, Brand.soft, Brand.aqua])
                   color.withValues(alpha: opacity),
               ],
               [0, 0.55, 0.86, 1],

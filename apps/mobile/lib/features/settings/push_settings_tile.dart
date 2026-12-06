@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/push/push_service.dart';
+import '../../shared/widgets/glass.dart';
 import '../../shared/widgets/state_views.dart';
 
 /// "New email notifications" switch for this phone, with honest states for
@@ -60,7 +62,7 @@ class _PushSettingsTileState extends ConsumerState<PushSettingsTile> {
       canToggle = true;
     }
     return SwitchListTile(
-      secondary: const Icon(Icons.notifications_active_outlined),
+      secondary: const GlassIconTile(Icons.notifications_active_outlined),
       title: const Text('New email notifications'),
       subtitle: Text(subtitle),
       value: s?.enabled ?? false,

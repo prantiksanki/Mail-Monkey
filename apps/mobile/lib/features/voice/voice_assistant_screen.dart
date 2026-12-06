@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_theme.dart';
 import '../../models/ai_chat.dart';
 import '../../shared/widgets/glass_prompt_input.dart';
 import '../../shared/widgets/state_views.dart';
@@ -21,8 +23,20 @@ import '../mail/mail_providers.dart';
 import 'email_draft_card.dart';
 import 'sarvam_live_listener.dart';
 import 'siri_wave.dart';
+import 'spoken_subtitles.dart';
 
 const _maxRecording = Duration(seconds: 60);
+
+/// Reading speed for subtitles when there is no audio to follow.
+const _readingPerWord = Duration(milliseconds: 320);
+
+/// A sentence to say: its speech is being fetched while earlier ones play.
+class _Utterance {
+  _Utterance(this.text, this.audio);
+
+  final String text;
+  final Future<List<int>?> audio;
+}
 
 enum _Phase { idle, listening, transcribing, thinking, speaking }
 
@@ -76,8 +90,17 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
   // How loud the user is right now, 0 to 1; the wave follows it.
   final _voiceLevel = ValueNotifier<double>(0);
   StreamSubscription<Amplitude>? _amplitude;
-  // The latest reply, shown under the wave while it is read out.
-  String _reply = '';
+  // What is being said right now, a few words at a time, under the wave.
+  String _subtitle = '';
+  // Sentences waiting to be spoken. The answer is spoken as it streams in
+  // instead of after it ends; [_speechGen] drops the queue when it is stopped.
+  final List<_Utterance> _speechQueue = [];
+  bool _speechRunning = false;
+  int _speechGen = 0;
+  Completer<void>? _playDone;
+  // How much of the answer message has been queued already.
+  ChatMessage? _fedFor;
+  int _fed = 0;
   // The user's edits to drafted emails, by tool-call id (sent with approval).
   final Map<String, Map<String, String>> _toolEdits = {};
   ChatController? _chat;
@@ -88,21 +111,18 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
   Timer? _limit;
   bool _muted = false;
   bool _voiceMode = false;
-  final Set<String> _spoken = {};
 
   @override
   void initState() {
     super.initState();
-    _tts.setCompletionHandler(() {
-      if (mounted && _phase == _Phase.speaking) setState(() => _phase = _Phase.idle);
-    });
-    _player.onPlayerComplete.listen((_) {
-      if (mounted && _phase == _Phase.speaking) setState(() => _phase = _Phase.idle);
-    });
+    _tts.setCompletionHandler(() => _finishPlayback());
+    _player.onPlayerComplete.listen((_) => _finishPlayback());
   }
 
   @override
   void dispose() {
+    _speechGen++;
+    _finishPlayback();
     unawaited(_amplitude?.cancel());
     _voiceLevel.dispose();
     unawaited(_live?.cancel());
@@ -116,6 +136,11 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
       ..dispose();
     _deleteRecording();
     super.dispose();
+  }
+
+  void _finishPlayback() {
+    final done = _playDone;
+    if (done != null && !done.isCompleted) done.complete();
   }
 
   void _deleteRecording() {
@@ -142,6 +167,8 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
     // Wait for the current answer before taking the next command.
     if (_phase == _Phase.transcribing || _phase == _Phase.thinking) return;
     await _stopSpeaking();
+    // Interrupting an answer that is still being written.
+    if (_chat?.streaming ?? false) _chat!.stop();
     if (!await _recorder.hasPermission()) {
       if (mounted) showMessage(context, 'Microphone permission is needed to talk to the assistant.', error: true);
       return;
@@ -160,9 +187,10 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
     _amplitude = _recorder
         .onAmplitudeChanged(const Duration(milliseconds: 100))
         .listen((a) => _voiceLevel.value = ((a.current + 45) / 40).clamp(0.0, 1.0));
+    unawaited(HapticFeedback.lightImpact());
     setState(() {
       _heard = '';
-      _reply = '';
+      _subtitle = '';
       _phase = _Phase.listening;
     });
     _limit = Timer(_maxRecording, () => unawaited(_stopAndSend()));
@@ -197,9 +225,10 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
     }
     _live = live;
     _liveFinished = false;
+    unawaited(HapticFeedback.lightImpact());
     setState(() {
       _heard = '';
-      _reply = '';
+      _subtitle = '';
       _phase = _Phase.listening;
     });
     _limit = Timer(_maxRecording, () => unawaited(_finishLive()));
@@ -213,6 +242,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
     _liveFinished = true;
     _limit?.cancel();
     _voiceLevel.value = 0;
+    unawaited(HapticFeedback.selectionClick());
     if (mounted) setState(() => _phase = _Phase.transcribing);
     final text = (await live.finish()).trim();
     // Stopped by the user meanwhile.
@@ -305,6 +335,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
           messages: messages,
           timeZone: timeZone,
           toolEdits: _toolEdits,
+          voice: _voiceMode,
           cancelToken: cancel,
         ),
       )..addListener(_onChat);
@@ -316,48 +347,115 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
   void _onChat() {
     if (!mounted) return;
     final chat = _chat!;
-    if (chat.streaming) {
-      if (_phase != _Phase.thinking) setState(() => _phase = _Phase.thinking);
-      return;
-    }
     final last = chat.messages.lastWhere(
       (m) => !m.isUser,
       orElse: () => ChatMessage(id: '', role: 'assistant'),
     );
-    final text = _plain(last.text);
-    final awaiting = last.tools.any((t) => t.awaitingApproval);
-    setState(() {
-      _reply = text;
-      _phase = _Phase.idle;
-    });
-    if (chat.error != null) {
-      showMessage(context, chat.error!, error: true);
+    // On the voice page the answer is spoken as it arrives.
+    if (_voiceMode) _feedSpeech(last, done: !chat.streaming);
+    if (chat.streaming) {
+      if (_phase != _Phase.thinking && _phase != _Phase.speaking) setState(() => _phase = _Phase.thinking);
       return;
     }
-    // Typed questions are answered on screen only.
-    if (_voiceMode && !_muted && text.isNotEmpty && !awaiting && !_spoken.contains(last.id)) {
-      _spoken.add(last.id);
-      setState(() => _phase = _Phase.speaking);
-      unawaited(_speakReply(text.length > 600 ? text.substring(0, 600) : text));
+    // Typed questions are answered on screen only; spoken ones carry on until
+    // the last sentence has been said.
+    if (!_speechRunning) setState(() => _phase = _Phase.idle);
+    if (chat.error != null) showMessage(context, chat.error!, error: true);
+  }
+
+  /// The answer's text so far, with the parts of each step on their own lines.
+  String _answerText(ChatMessage message) =>
+      _plain(message.parts.where((p) => p['type'] == 'text').map((p) => p['text']?.toString() ?? '').join('\n'));
+
+  /// Queues each sentence of the answer as soon as it is complete.
+  void _feedSpeech(ChatMessage message, {required bool done}) {
+    if (!identical(message, _fedFor)) {
+      _fedFor = message;
+      _fed = 0;
+    }
+    final text = _answerText(message);
+    while (_fed < text.length) {
+      final end = nextSpokenEnd(text, _fed, done: done);
+      if (end == null) break;
+      final sentence = text.substring(_fed, end).trim();
+      _fed = end;
+      if (sentence.isNotEmpty) _enqueue(sentence);
     }
   }
 
-  /// Reads the reply aloud in a natural Indian voice (Sarvam); falls back to
-  /// the phone's own text-to-speech if that isn't available.
-  Future<void> _speakReply(String text) async {
-    try {
-      final audio = await ref.read(aiServiceProvider).speak(text);
-      if (!mounted || _phase != _Phase.speaking) return;
-      await _player.play(BytesSource(Uint8List.fromList(audio), mimeType: 'audio/wav'));
-    } on Exception {
-      if (!mounted || _phase != _Phase.speaking) return;
-      await _tts.speak(text);
+  void _enqueue(String sentence) {
+    final spoken = sentence.length > 500 ? sentence.substring(0, 500) : sentence;
+    // Its speech is requested right away, while the sentence before it plays.
+    final audio = _muted
+        ? Future<List<int>?>.value()
+        : ref.read(aiServiceProvider).speak(spoken).then<List<int>?>((a) => a).catchError((Object _) => null);
+    _speechQueue.add(_Utterance(sentence, audio));
+    if (!_speechRunning) unawaited(_runSpeech());
+  }
+
+  Future<void> _runSpeech() async {
+    _speechRunning = true;
+    final gen = _speechGen;
+    while (_speechQueue.isNotEmpty && gen == _speechGen && mounted) {
+      final next = _speechQueue.removeAt(0);
+      final audio = await next.audio;
+      if (gen != _speechGen || !mounted) return;
+      if (_phase != _Phase.speaking) setState(() => _phase = _Phase.speaking);
+      await _say(next.text, audio, gen);
+    }
+    if (gen != _speechGen || !mounted) return;
+    _speechRunning = false;
+    if (_chat?.streaming ?? false) {
+      // More of the answer is still coming.
+      setState(() => _phase = _Phase.thinking);
+    } else {
+      setState(() => _phase = _Phase.idle);
+      // The last words stay a moment, then fade out.
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      if (mounted && gen == _speechGen && !_speechRunning) setState(() => _subtitle = '');
     }
   }
 
+  /// Says one sentence (Sarvam's voice, else the phone's) while its subtitles
+  /// step through a few words at a time, in time with the audio.
+  Future<void> _say(String sentence, List<int>? audio, int gen) async {
+    final chunks = subtitleChunks(sentence);
+    final words = sentence.split(RegExp(r'\s+')).length;
+    var length = _readingPerWord * words;
+    final done = Completer<void>();
+    _playDone = done;
+    if (audio != null) {
+      length = wavDuration(audio) ?? length;
+      try {
+        await _player.play(BytesSource(Uint8List.fromList(audio), mimeType: 'audio/wav'));
+      } on Object {
+        if (!done.isCompleted) done.complete();
+      }
+    } else if (!_muted) {
+      unawaited(_tts.speak(sentence));
+    } else {
+      done.complete();
+    }
+    final total = chunks.fold<int>(0, (n, c) => n + c.split(' ').length);
+    for (final chunk in chunks) {
+      if (gen != _speechGen || !mounted) return;
+      setState(() => _subtitle = chunk);
+      await Future<void>.delayed(length * (chunk.split(' ').length / total));
+    }
+    if (gen != _speechGen) return;
+    // Let the sentence finish before the next one starts.
+    await done.future.timeout(length + const Duration(seconds: 4), onTimeout: () {});
+  }
+
+  /// Drops everything queued and stops the voice.
   Future<void> _stopSpeaking() async {
+    _speechGen++;
+    _speechQueue.clear();
+    _speechRunning = false;
+    _finishPlayback();
     await _player.stop();
     await _tts.stop();
+    if (mounted) setState(() => _subtitle = '');
   }
 
   Future<void> _stop() async {
@@ -548,26 +646,44 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
     );
   }
 
-  /// What the user is saying, as it is heard; then the reply being read out.
+  /// What the user is saying, as it is heard; then the answer a few words at a
+  /// time, like subtitles, as it is spoken.
   Widget _voiceText() {
     final theme = Theme.of(context);
-    final answered = _reply.isNotEmpty && (_phase == _Phase.speaking || _phase == _Phase.idle);
-    final words = answered ? _reply : _heard;
+    final saying = _subtitle.isNotEmpty;
+    final words = saying ? _subtitle : (_phase == _Phase.idle ? '' : lastWords(_heard, 8));
     return Semantics(
       liveRegion: true,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        padding: const EdgeInsets.fromLTRB(28, 0, 28, 24),
         child: Column(
           children: [
-            Text(_phaseLabels[_phase]!, style: theme.textTheme.labelLarge),
-            const SizedBox(height: 12),
+            // The subtitles take over from the hint while the answer is spoken.
+            AnimatedOpacity(
+              opacity: saying ? 0 : 1,
+              duration: const Duration(milliseconds: 200),
+              child: Text(_phaseLabels[_phase]!, style: theme.textTheme.labelLarge),
+            ),
             Expanded(
-              child: SingleChildScrollView(
-                // Keeps the newest words in view while speaking.
-                reverse: _phase == _Phase.listening,
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Text(words, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween(begin: const Offset(0, 0.12), end: Offset.zero).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: Text(
+                    words,
+                    key: ValueKey(words),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: saying ? Brand.ink : Brand.inkMuted,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -656,7 +772,7 @@ class _Bubble extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: mine ? const Color(0xE6C8F1FF) : const Color(0xC7FFFFFF),
+        color: mine ? const Color(0xE6C8F1FF) : const Color(0x80FFFFFF),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white),
       ),

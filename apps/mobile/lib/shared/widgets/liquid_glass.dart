@@ -32,7 +32,7 @@ class LiquidGlass extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xC7FFFFFF), Color(0x8CFFFFFF), Color(0xA6E6F4FF)],
+              colors: [Color(0x80FFFFFF), Color(0x40FFFFFF), Color(0x59E6F4FF)],
               stops: [0, 0.55, 1],
             ),
           ),

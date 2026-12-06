@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/push/push_service.dart';
 import 'core/routing/app_router.dart';
+import 'core/theme/app_backgrounds.dart';
 import 'core/theme/app_theme.dart';
 import 'features/app_lock/app_lock_controller.dart';
 import 'features/app_lock/app_lock_gate.dart';
@@ -33,6 +34,9 @@ class MailMonkeyApp extends ConsumerWidget {
     // Created here, before the router, so App Lock sees lifecycle and back
     // events first.
     ref.watch(appLockControllerProvider.select((_) => null));
+
+    // The accent colours follow the chosen background.
+    ref.watch(appBackgroundProvider);
 
     return MaterialApp.router(
       title: 'Mail Monkey',
