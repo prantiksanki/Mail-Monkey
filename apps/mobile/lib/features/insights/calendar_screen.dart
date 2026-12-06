@@ -457,7 +457,7 @@ class _DayStripState extends State<_DayStrip> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: isSelected
-                          ? const LinearGradient(
+                          ? LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                               colors: [Brand.sky, Brand.deep],

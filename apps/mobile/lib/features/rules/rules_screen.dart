@@ -86,10 +86,12 @@ class _RulesScreenState extends ConsumerState<RulesScreen> {
             tooltip: 'More',
             onSelected: (v) {
               if (v == 'apply') unawaited(runApplyToRecent(context, ref, id));
+              if (v == 'active') unawaited(_open(id, Routes.activeRules));
               if (v == 'library') unawaited(_open(id, Routes.customizedRules));
               if (v == 'chat') unawaited(_open(id, Routes.rulesAssistant));
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'active', child: Text('Active rules')),
               PopupMenuItem(value: 'apply', child: Text('Run rules on recent mail')),
               PopupMenuItem(value: 'library', child: Text('Browse by category')),
               PopupMenuItem(value: 'chat', child: Text('Chat with rules assistant')),
@@ -123,7 +125,11 @@ class _RulesScreenState extends ConsumerState<RulesScreen> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.only(bottom: 160 + MediaQuery.paddingOf(context).bottom),
                 children: [
-                  _SectionTitle('Your rules', '${rules.where((r) => r.enabled).length} of ${rules.length} on'),
+                  _SectionTitle(
+                    'Your rules',
+                    '${rules.where((r) => r.enabled).length} of ${rules.length} on  ›',
+                    onTap: () => _open(id, Routes.activeRules),
+                  ),
                   if (rules.isEmpty) const _Note('Nothing yet. Switch on a rule below or create your own.'),
                   for (final rule in rules)
                     GlassTile(
@@ -167,7 +173,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen> {
                             );
                       }),
                       // Review or change it before saving.
-                      onTap: () => _open(id, Routes.ruleEdit, extra: s.rule),
+                      onEdit: () => _open(id, Routes.ruleEdit, extra: s.rule),
                     ),
                   ),
               ];
@@ -209,7 +215,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen> {
       title: rule.name,
       subtitle: rule.needsSenders ? '${rule.description}\nNeeds your contacts: tap to set up' : rule.description,
       busy: _activating.contains('l:${rule.id}'),
-      onTap: rule.needsSenders ? setUp : null,
+      activateLabel: rule.needsSenders ? 'Set up' : 'Turn on',
       onActivate: rule.needsSenders
           ? setUp
           : () => _activate(id, 'l:${rule.id}', rule.name, () async {
@@ -253,10 +259,11 @@ class _GlassPill extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title, this.detail);
+  const _SectionTitle(this.title, this.detail, {this.onTap});
 
   final String title;
   final String detail;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -266,7 +273,17 @@ class _SectionTitle extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
-          Text(detail, style: theme.textTheme.bodySmall),
+          if (onTap == null)
+            Text(detail, style: theme.textTheme.bodySmall)
+          else
+            InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Text(detail, style: theme.textTheme.bodySmall?.copyWith(color: Brand.deep)),
+              ),
+            ),
         ],
       ),
     );
@@ -315,20 +332,43 @@ class _OfferTile extends StatelessWidget {
     required this.subtitle,
     required this.busy,
     required this.onActivate,
-    this.onTap,
+    this.activateLabel = 'Turn on',
+    this.onEdit,
   });
 
   final String title;
   final String subtitle;
   final bool busy;
   final VoidCallback onActivate;
-  final VoidCallback? onTap;
+  final String activateLabel;
+
+  /// Opens the editor to change it before saving; no button when null.
+  final VoidCallback? onEdit;
+
+  /// Details on a sheet over the page, so the Rules page is not left.
+  Future<void> _details(BuildContext context) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => _DetailsSheet(
+        title: title,
+        body: subtitle,
+        actions: [
+          _SheetAction(Icons.power_settings_new, activateLabel, 'on', primary: true),
+          if (onEdit != null) const _SheetAction(Icons.edit_outlined, 'Edit before saving', 'edit'),
+        ],
+      ),
+    );
+    if (action == 'on') onActivate();
+    if (action == 'edit') onEdit?.call();
+  }
 
   @override
   Widget build(BuildContext context) => ListTile(
     title: Text(title),
     subtitle: Text(subtitle),
-    onTap: onTap,
+    onTap: () => _details(context),
     trailing: Semantics(
       label: 'Turn on $title',
       child: Switch(value: busy, onChanged: busy ? null : (_) => onActivate()),
@@ -371,6 +411,39 @@ class _RuleTileState extends ConsumerState<_RuleTile> {
     widget.onChanged();
   }
 
+  void _run(String action) {
+    switch (action) {
+      case 'edit':
+        unawaited(_edit());
+      case 'test':
+        unawaited(showRuleTest(context, ref, widget.mailboxId, widget.rule));
+      case 'backfill':
+        unawaited(showBackfill(context, ref, widget.mailboxId, widget.rule));
+      case 'delete':
+        unawaited(_delete());
+    }
+  }
+
+  /// Details on a sheet over the page, so the Rules page is not left.
+  Future<void> _details() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => _DetailsSheet(
+        title: widget.rule.name,
+        body: describeRule(widget.rule),
+        actions: const [
+          _SheetAction(Icons.edit_outlined, 'Edit', 'edit', primary: true),
+          _SheetAction(Icons.science_outlined, 'Test on recent mail', 'test'),
+          _SheetAction(Icons.history, 'Apply to past mail', 'backfill'),
+          _SheetAction(Icons.delete_outline, 'Delete', 'delete'),
+        ],
+      ),
+    );
+    if (action != null && mounted) _run(action);
+  }
+
   Future<void> _delete() async {
     final ok = await confirmAction(
       context,
@@ -396,24 +469,13 @@ class _RuleTileState extends ConsumerState<_RuleTile> {
     return ListTile(
       title: Text(rule.name),
       subtitle: Text(summary, maxLines: 2, overflow: TextOverflow.ellipsis),
-      onTap: _edit,
+      onTap: _details,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Switch(value: enabled, onChanged: _toggle),
           PopupMenuButton<String>(
-            onSelected: (v) {
-              switch (v) {
-                case 'edit':
-                  unawaited(_edit());
-                case 'test':
-                  unawaited(showRuleTest(context, ref, widget.mailboxId, rule));
-                case 'backfill':
-                  unawaited(showBackfill(context, ref, widget.mailboxId, rule));
-                case 'delete':
-                  unawaited(_delete());
-              }
-            },
+            onSelected: _run,
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'edit', child: Text('Edit')),
               PopupMenuItem(value: 'test', child: Text('Test on recent mail')),
@@ -422,6 +484,59 @@ class _RuleTileState extends ConsumerState<_RuleTile> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SheetAction {
+  const _SheetAction(this.icon, this.label, this.value, {this.primary = false});
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool primary;
+}
+
+/// A rule's details with what can be done to it, shown over the Rules page.
+class _DetailsSheet extends StatelessWidget {
+  const _DetailsSheet({required this.title, required this.body, required this.actions});
+
+  final String title;
+  final String body;
+  final List<_SheetAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: theme.textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Text(body, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: 16),
+            for (final a in actions)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: a.primary
+                    ? FilledButton.icon(
+                        onPressed: () => Navigator.of(context).pop(a.value),
+                        icon: Icon(a.icon),
+                        label: Text(a.label),
+                      )
+                    : OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).pop(a.value),
+                        icon: Icon(a.icon),
+                        label: Text(a.label),
+                      ),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -4,28 +4,14 @@ import 'package:flutter/semantics.dart';
 import '../../core/theme/app_theme.dart';
 import 'glass.dart';
 
-/// The mark beside a menu entry: a white glyph on a small blue tile, as in iOS
-/// settings.
+/// The mark beside a menu entry: a plain line glyph, like the close button.
 class MenuIcon extends StatelessWidget {
   const MenuIcon(this.icon, {super.key});
 
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 30,
-    height: 30,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(9),
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Brand.vivid, Brand.deep],
-      ),
-    ),
-    child: Icon(icon, size: 17, color: Colors.white),
-  );
+  Widget build(BuildContext context) => SizedBox(width: 30, height: 30, child: Icon(icon, size: 24, color: Brand.ink));
 }
 
 /// [PopupMenuButton] on frosted glass, so what is behind the menu shows through.

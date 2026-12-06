@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 
 /// A pane of glass for list rows and message bubbles: a see-through white
-/// gradient, a bright bevelled rim and a streak of light that crosses it every
-/// few seconds. It does not blur, so a long list stays smooth.
+/// gradient and a bright bevelled rim. Nothing on it moves and it does not blur,
+/// so a long list stays smooth.
 class GlassShineCard extends StatefulWidget {
   const GlassShineCard({
     super.key,
@@ -26,47 +25,16 @@ class GlassShineCard extends StatefulWidget {
   State<GlassShineCard> createState() => _GlassShineCardState();
 }
 
-class _GlassShineCardState extends State<GlassShineCard> with SingleTickerProviderStateMixin {
-  static const _period = 6.0;
-  static const _sweep = 1.6;
-
-  /// Shared, so that every card on screen catches the light together.
-  static final _clock = Stopwatch()..start();
-
-  /// How far the streak has travelled, 0 to 1; null while there is none.
-  final _shine = ValueNotifier<double?>(null);
-  late final Ticker _ticker = createTicker(_tick);
-
-  void _tick(Duration _) {
-    final seconds = _clock.elapsedMicroseconds / 1e6 % _period;
-    _shine.value = seconds < _sweep ? Curves.easeInOut.transform(seconds / _sweep) : null;
-  }
-
+class _GlassShineCardState extends State<GlassShineCard> {
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _ticker.stop();
-      _shine.value = null;
-    } else if (!_ticker.isActive) {
-      _ticker.start();
-    }
-  }
-
-  @override
-  void dispose() {
-    _ticker.dispose();
-    _shine.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: _GlassPainter(widget.borderRadius, widget.tint),
-    foregroundPainter: _RimPainter(widget.borderRadius, widget.outline, _shine),
-    child: ClipRRect(
-      borderRadius: widget.borderRadius,
-      child: Material(type: MaterialType.transparency, child: widget.child),
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      painter: _GlassPainter(widget.borderRadius, widget.tint),
+      foregroundPainter: _RimPainter(widget.borderRadius, widget.outline),
+      child: ClipRRect(
+        borderRadius: widget.borderRadius,
+        child: Material(type: MaterialType.transparency, child: widget.child),
+      ),
     ),
   );
 }
@@ -94,7 +62,7 @@ class _GlassPainter extends CustomPainter {
       ..drawRRect(
         shape,
         Paint()
-          ..color = const Color(0x30003F55)
+          ..color = const Color(0x24003F55)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
       )
       ..restore();
@@ -104,7 +72,7 @@ class _GlassPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [tint.withValues(alpha: 0.88), tint.withValues(alpha: 0.64), tint.withValues(alpha: 0.78)],
+          colors: [tint.withValues(alpha: 0.3), tint.withValues(alpha: 0.08), tint.withValues(alpha: 0.2)],
           stops: const [0, 0.55, 1],
         ).createShader(rect),
     );
@@ -115,11 +83,10 @@ class _GlassPainter extends CustomPainter {
 }
 
 class _RimPainter extends CustomPainter {
-  _RimPainter(this.radius, this.outline, this.shine) : super(repaint: shine);
+  const _RimPainter(this.radius, this.outline);
 
   final BorderRadius radius;
   final Color? outline;
-  final ValueNotifier<double?> shine;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -136,24 +103,9 @@ class _RimPainter extends CustomPainter {
           ..shader = const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.center,
-            colors: [Color(0x59FFFFFF), Color(0x00FFFFFF)],
+            colors: [Color(0x80FFFFFF), Color(0x00FFFFFF)],
           ).createShader(rect),
       );
-    final travel = shine.value;
-    if (travel != null) {
-      final width = size.width * 0.45;
-      final left = -width + (size.width + width) * travel;
-      final band = Rect.fromLTWH(left, 0, width, size.height);
-      canvas.drawRect(
-        band,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment(-1, -0.4),
-            end: Alignment(1, 0.4),
-            colors: [Color(0x00FFFFFF), Color(0xB3FFFFFF), Color(0x00FFFFFF)],
-          ).createShader(band),
-      );
-    }
     canvas.restore();
 
     // Bevelled rim: bright where the light enters and leaves.

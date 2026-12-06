@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/theme/app_backgrounds.dart';
 import '../../core/theme/app_theme.dart';
+import '../../shared/widgets/theme_backdrop.dart';
 
 /// The user's own chat background picture, or null for the default clouds.
 /// One picture for all chats, kept on this device. On the web it lasts until
@@ -127,7 +129,12 @@ class ChatBackground extends ConsumerWidget {
         // Repaint boundary: the clouds need not be redrawn while scrolling.
         RepaintBoundary(
           child: photo == null
-              ? const CustomPaint(painter: _CloudPainter())
+              ? ValueListenableBuilder<AppBackground>(
+                  valueListenable: AppBackdrop.current,
+                  builder: (_, background, _) => background.kind == BackdropKind.waves
+                      ? const CustomPaint(painter: _CloudPainter())
+                      : ThemeBackdrop(background: background),
+                )
               : Image.memory(
                   photo,
                   fit: BoxFit.cover,
@@ -178,7 +185,7 @@ class _CloudPainter extends CustomPainter {
       ..drawRect(
         rect,
         Paint()
-          ..shader = const LinearGradient(
+          ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [Brand.soft, Brand.pale, Brand.mist, Color(0xFFE9FAFF)],
@@ -201,5 +208,5 @@ class _CloudPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CloudPainter oldDelegate) => false;
+  bool shouldRepaint(_CloudPainter oldDelegate) => true;
 }

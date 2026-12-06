@@ -6,6 +6,7 @@ import '../../core/config/env.dart';
 import '../../core/routing/routes.dart';
 import '../../models/session.dart';
 import '../../shared/widgets/state_views.dart';
+import '../../shared/widgets/user_avatar.dart';
 import '../auth/auth_controller.dart';
 import 'creator_widgets.dart';
 import 'settings_providers.dart';
@@ -33,10 +34,7 @@ class GeneralSettingsScreen extends ConsumerWidget {
                 _NameSection(user: user),
                 _EmailSection(user: user),
                 CreatorModeSection(user: user),
-                if (user.isCreator) ...[
-                  const MediaKitSection(),
-                  const ProfileAnalyticsSection(),
-                ],
+                if (user.isCreator) ...[const MediaKitSection(), const ProfileAnalyticsSection()],
               ],
             ),
     );
@@ -84,11 +82,7 @@ class _AvatarSectionState extends ConsumerState<_AvatarSection> {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              CircleAvatar(
-                radius: 40,
-                backgroundImage: url == null ? null : NetworkImage(url),
-                child: url == null ? Text(widget.user.initials, style: const TextStyle(fontSize: 24)) : null,
-              ),
+              UserAvatar(url: url, initials: widget.user.initials, radius: 40),
               if (_uploading) const CircularProgressIndicator(),
             ],
           ),
@@ -193,7 +187,8 @@ class _EmailSectionState extends ConsumerState<_EmailSection> {
             controller: _email,
             keyboardType: TextInputType.emailAddress,
             autocorrect: false,
-            validator: (v) => RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v?.trim() ?? '') ? null : 'Enter a valid email',
+            validator: (v) =>
+                RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v?.trim() ?? '') ? null : 'Enter a valid email',
           ),
           const SizedBox(height: 12),
           BusyButton(label: 'Save', onPressed: _save),

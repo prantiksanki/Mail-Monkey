@@ -129,6 +129,21 @@ function toEmailSummary(e: {
 	};
 }
 
+/**
+ * Waits for [promise] at most [ms] (or fully when null). The work carries on
+ * in the background, so a slow mail server cannot stall a spoken answer.
+ */
+function withBudget<T>(promise: Promise<T>, ms: number | null) {
+	if (ms === null) {
+		return promise;
+	}
+	promise.catch(() => undefined);
+	return Promise.race([
+		promise,
+		new Promise<void>((resolve) => setTimeout(resolve, ms)),
+	]);
+}
+
 export const inboxAssistant = protectedProcedure
 	.use(userExpensiveLimiter)
 	.route({
@@ -152,11 +167,21 @@ export const inboxAssistant = protectedProcedure
 			// Edits the user made to a drafted email on its confirmation card
 			// (keyed by tool-call id), applied when that send is approved.
 			toolEdits: toolEditsInput,
+			// Spoken (voice page) turn: answer fast and short.
+			voice: z.boolean().optional(),
 		}),
 	)
 	.handler(async ({ input, context }) => {
-		const { mailboxId, conversationId, messages, timeZone, toolEdits } =
-			input;
+		const {
+			mailboxId,
+			conversationId,
+			messages,
+			timeZone,
+			toolEdits,
+			voice,
+		} = input;
+		// A spoken answer waits at most this long for the mailbox refresh.
+		const syncBudgetMs = voice ? 1500 : null;
 
 		// The assistant spends AI quota, so enforce the plan here and not only in
 		// the UI — a direct API call must not bypass the paywall.
@@ -194,13 +219,16 @@ export const inboxAssistant = protectedProcedure
 		// degrades to answering from the existing mirror rather than failing.
 		if (mailbox.provider === "GOOGLE") {
 			try {
-				await syncRecentEmails(
-					{
-						id: mailbox.id,
-						accountId: mailbox.accountId,
-						email: mailbox.email,
-					},
-					50,
+				await withBudget(
+					syncRecentEmails(
+						{
+							id: mailbox.id,
+							accountId: mailbox.accountId,
+							email: mailbox.email,
+						},
+						50,
+					),
+					syncBudgetMs,
 				);
 			} catch (err) {
 				console.warn(
@@ -228,7 +256,7 @@ export const inboxAssistant = protectedProcedure
 					new Promise((_, reject) =>
 						setTimeout(
 							() => reject(new Error("IMAP refresh timed out")),
-							10_000,
+							syncBudgetMs ?? 10_000,
 						),
 					),
 				]);
@@ -246,7 +274,7 @@ export const inboxAssistant = protectedProcedure
 
 		const response = streamText({
 			model: textModel,
-			system: buildSystemPrompt(new Date(), timeZone),
+			system: buildSystemPrompt(new Date(), timeZone, { voice }),
 			messages: await convertToModelMessages(
 				closeUnansweredApprovals(messages as unknown as UIMessage[]),
 			),

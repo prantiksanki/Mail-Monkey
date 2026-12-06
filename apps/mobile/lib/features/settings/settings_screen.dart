@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/routing/routes.dart';
-import '../../core/theme/app_theme.dart';
+import '../../shared/widgets/glass.dart';
 import '../../shared/widgets/state_views.dart';
 import '../auth/auth_controller.dart';
 import '../chats/chat_background.dart';
@@ -15,38 +15,22 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).value?.user;
-    Widget entry(IconData icon, String title, String subtitle, String route) => ListTile(
-      leading: Icon(icon),
-      title: Text(title),
-      subtitle: Text(subtitle),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => context.push(route),
-    );
+    Widget entry(IconData icon, String title, String subtitle, String route) =>
+        GlassNavRow(icon: icon, title: title, subtitle: subtitle, onTap: () => context.push(route));
 
-    // A titled glass card holding related entries.
+    // A heading over one glass card of related rows.
     Widget group(String title, List<Widget> entries) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 20, 12, 8),
-          child: Text(
-            title.toUpperCase(),
-            style: const TextStyle(color: Brand.ink, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1),
-          ),
-        ),
-        Card(
-          margin: EdgeInsets.zero,
-          child: Column(
-            children: ListTile.divideTiles(context: context, tiles: entries).toList(),
-          ),
-        ),
+        GlassSectionTitle(title),
+        GlassGroup(inset: GlassNavRow.inset, children: entries),
       ],
     );
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+        padding: const EdgeInsets.fromLTRB(0, 0, 0, 32),
         children: [
           group('Account', [
             entry(Icons.person_outline, 'General', 'Photo, name, email, creator mode', Routes.settingsGeneral),
@@ -60,11 +44,16 @@ class SettingsScreen extends ConsumerWidget {
             entry(Icons.fingerprint, 'Privacy', 'App Lock with fingerprint or Face ID', Routes.settingsPrivacy),
           ]),
           group('Appearance', [
-            ListTile(
-              leading: const Icon(Icons.wallpaper_outlined),
-              title: const Text('Chat background'),
-              subtitle: const Text('Blue clouds or your own photo'),
-              trailing: const Icon(Icons.chevron_right),
+            GlassNavRow(
+              icon: Icons.palette_outlined,
+              title: 'Background',
+              subtitle: 'Pick a look for the whole app',
+              onTap: () => context.push(Routes.settingsBackground),
+            ),
+            GlassNavRow(
+              icon: Icons.wallpaper_outlined,
+              title: 'Chat background',
+              subtitle: 'Blue clouds or your own photo',
               onTap: () => showChatBackgroundSheet(context, ref),
             ),
           ]),
@@ -86,22 +75,31 @@ class SettingsScreen extends ConsumerWidget {
               entry(Icons.admin_panel_settings_outlined, 'Admin', 'Users and organizations', Routes.adminUsers),
             ]),
           group('Danger zone', [
-            entry(Icons.warning_amber_outlined, 'Danger zone', 'Delete your account', Routes.settingsDanger),
+            GlassNavRow(
+              icon: Icons.warning_amber_outlined,
+              title: 'Danger zone',
+              subtitle: 'Delete your account',
+              danger: true,
+              onTap: () => context.push(Routes.settingsDanger),
+            ),
           ]),
           const SizedBox(height: 20),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.logout),
-            label: const Text('Sign out'),
-            onPressed: () async {
-              final ok = await confirmAction(
-                context,
-                title: 'Sign out?',
-                message: "You'll need to sign in again to use Mail Monkey.",
-                confirmLabel: 'Sign out',
-                destructive: false,
-              );
-              if (ok) await ref.read(authControllerProvider.notifier).signOut();
-            },
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.logout),
+              label: const Text('Sign out'),
+              onPressed: () async {
+                final ok = await confirmAction(
+                  context,
+                  title: 'Sign out?',
+                  message: "You'll need to sign in again to use Mail Monkey.",
+                  confirmLabel: 'Sign out',
+                  destructive: false,
+                );
+                if (ok) await ref.read(authControllerProvider.notifier).signOut();
+              },
+            ),
           ),
         ],
       ),

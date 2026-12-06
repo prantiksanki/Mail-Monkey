@@ -12,9 +12,9 @@ import '../../models/conversation.dart';
 import '../../shared/utils/format.dart';
 import '../../shared/widgets/glass.dart';
 import '../../shared/widgets/glass_menu.dart';
-import '../../shared/widgets/glass_shine_card.dart';
 import '../../shared/widgets/mailbox_switcher.dart';
 import '../../shared/widgets/state_views.dart';
+import '../../shared/widgets/user_avatar.dart';
 import '../auth/auth_controller.dart';
 import '../mail/inbox/inbox_screen.dart';
 import '../mail/mail_providers.dart';
@@ -169,9 +169,9 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
                     controller: _scroll,
                     physics: const AlwaysScrollableScrollPhysics(),
                     // Bottom space clears the FAB and nav bar.
-                    padding: EdgeInsets.fromLTRB(12, 10, 12, 88 + MediaQuery.paddingOf(context).bottom),
+                    padding: EdgeInsets.fromLTRB(8, 6, 8, 88 + MediaQuery.paddingOf(context).bottom),
                     itemCount: state.items.length + (state.hasMore ? 1 : 0),
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    separatorBuilder: (_, _) => const SizedBox(height: 2),
                     itemBuilder: (context, i) {
                       if (i >= state.items.length) {
                         return const Padding(
@@ -179,16 +179,14 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
                           child: Center(child: CircularProgressIndicator()),
                         );
                       }
-                      return GlassShineCard(
-                        child: ConversationTile(
-                          item: state.items[i],
-                          onTap: () async {
-                            final orgId = state.items[i].organizationId;
-                            ref.read(conversationsProvider(key).notifier).markOpened(orgId);
-                            await context.push(Routes.chatPath(orgId));
-                            unawaited(ref.read(conversationsProvider(key).notifier).refresh());
-                          },
-                        ),
+                      return ConversationTile(
+                        item: state.items[i],
+                        onTap: () async {
+                          final orgId = state.items[i].organizationId;
+                          ref.read(conversationsProvider(key).notifier).markOpened(orgId);
+                          await context.push(Routes.chatPath(orgId));
+                          unawaited(ref.read(conversationsProvider(key).notifier).refresh());
+                        },
                       );
                     },
                   ),
@@ -263,7 +261,7 @@ class _FoldersMenu extends StatelessWidget {
     height: 32,
     child: Text(
       label.toUpperCase(),
-      style: const TextStyle(color: Brand.deep, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1),
+      style: TextStyle(color: Brand.deep, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1),
     ),
   );
 
@@ -283,11 +281,7 @@ class _ProfileMenu extends ConsumerWidget {
     final image = Env.imageUrl(user?.image);
     return GlassMenuButton<String>(
       tooltip: 'Profile and settings',
-      icon: CircleAvatar(
-        radius: 16,
-        backgroundImage: image == null ? null : NetworkImage(image),
-        child: image == null ? Text(user?.initials ?? '?', style: const TextStyle(fontSize: 12)) : null,
-      ),
+      icon: UserAvatar(url: image, initials: user?.initials ?? '?'),
       onSelected: (value) async {
         if (value == 'mailbox') {
           await showModalBottomSheet<void>(
@@ -360,6 +354,8 @@ class _ProfileMenu extends ConsumerWidget {
   }
 }
 
+/// One conversation as a flat row on the background: a round avatar, the name
+/// over "last message · time", and a dot when there is something unread.
 class ConversationTile extends StatelessWidget {
   const ConversationTile({super.key, required this.item, required this.onTap});
 
@@ -370,56 +366,96 @@ class ConversationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final unread = item.unreadCount > 0;
-    return ListTile(
-      onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      leading: OrgAvatar(name: item.name),
-      title: Row(
-        children: [
-          Expanded(
-            child: Text(
-              item.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontWeight: unread ? FontWeight.w700 : FontWeight.w500),
-            ),
-          ),
-          Text(
-            formatListDate(item.latestAt),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: unread ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
-              fontWeight: unread ? FontWeight.w700 : null,
-            ),
-          ),
-        ],
-      ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 2),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${item.latestIsOutgoing ? 'You: ' : ''}${item.preview}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (item.hasImportant)
-              const Padding(
-                padding: EdgeInsets.only(left: 4),
-                child: Icon(Icons.star, size: 16, color: Colors.amber, semanticLabel: 'Important'),
-              ),
-            if (unread)
+    final preview = '${item.latestIsOutgoing ? 'You: ' : ''}${item.preview}';
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          child: Row(
+            children: [
+              // A bright ring, like a photo set in glass.
               Container(
-                margin: const EdgeInsets.only(left: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(color: theme.colorScheme.primary, borderRadius: BorderRadius.circular(10)),
-                child: Text(
-                  item.unreadCount > 99 ? '99+' : '${item.unreadCount}',
-                  style: TextStyle(color: theme.colorScheme.onPrimary, fontSize: 11, fontWeight: FontWeight.w700),
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 1.6),
+                  boxShadow: const [BoxShadow(color: Color(0x33007EA1), blurRadius: 10, offset: Offset(0, 3))],
+                ),
+                child: OrgAvatar(name: item.name, radius: 26),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: Brand.ink,
+                              fontWeight: unread ? FontWeight.w800 : FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (item.hasImportant)
+                          const Padding(
+                            padding: EdgeInsets.only(left: 6),
+                            child: Icon(Icons.star_rounded, size: 17, color: Colors.amber, semanticLabel: 'Important'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: preview,
+                            style: TextStyle(
+                              color: unread ? Brand.ink : Brand.inkMuted,
+                              fontWeight: unread ? FontWeight.w700 : FontWeight.w400,
+                            ),
+                          ),
+                          TextSpan(
+                            text: '  ·  ${formatListDate(item.latestAt)}',
+                            style: const TextStyle(color: Brand.inkMuted, fontWeight: FontWeight.w400),
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ],
                 ),
               ),
-          ],
+              if (unread) ...[
+                const SizedBox(width: 10),
+                if (item.unreadCount > 1)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(color: Brand.deep, borderRadius: BorderRadius.circular(10)),
+                    child: Text(
+                      item.unreadCount > 99 ? '99+' : '${item.unreadCount}',
+                      semanticsLabel: '${item.unreadCount} unread',
+                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                    ),
+                  )
+                else
+                  Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(color: Brand.deep, shape: BoxShape.circle),
+                  ),
+              ],
+            ],
+          ),
         ),
       ),
     );

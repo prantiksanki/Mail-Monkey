@@ -117,6 +117,9 @@ class AiService {
     required List<ChatMessage> messages,
     String? timeZone,
     Map<String, Map<String, String>>? toolEdits,
+    // A spoken turn: the server answers briefly and does not wait for a full
+    // mailbox refresh.
+    bool voice = false,
     CancelToken? cancelToken,
   }) => _chunks(
     _api.postSse(
@@ -129,6 +132,7 @@ class AiService {
         'timeZone': ?timeZone,
         // The user's edits to drafted emails, by tool-call id.
         if (toolEdits != null && toolEdits.isNotEmpty) 'toolEdits': toolEdits,
+        if (voice) 'voice': true,
       },
     ),
   );
