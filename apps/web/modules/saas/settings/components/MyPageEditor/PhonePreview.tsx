@@ -129,11 +129,11 @@ export function PhonePreview({
 		isBackground && isSoftGlowBackground(design.backgroundType);
 
 	return (
-		<div className="flex w-full flex-col items-center lg:sticky lg:top-6">
-			<div className="relative w-full max-w-[444px] rounded-[3.5rem] border-12 border-neutral-900 bg-neutral-900 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.35)]">
+		<div className="sticky top-6 flex flex-col items-center">
+			<div className="relative rounded-[3.5rem] border-12 border-neutral-900 bg-neutral-900 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.35)]">
 				<div className="absolute top-0 left-1/2 z-10 h-7 w-40 -translate-x-1/2 rounded-b-2xl bg-neutral-900" />
 				<div
-					className="relative h-[min(900px,calc(100vh-8rem))] min-h-[560px] w-full overflow-y-auto rounded-[2.8rem]"
+					className="relative h-[900px] w-[420px] overflow-y-auto rounded-[2.8rem]"
 					style={{
 						backgroundColor,
 						color: textColor,
@@ -234,7 +234,7 @@ export function PhonePreview({
 							aria-hidden="true"
 						/>
 					)}
-					<div className="flex flex-col gap-6 px-7 pt-12 pb-8">
+					<div className="relative z-[1] flex flex-col gap-6 px-7 pt-12 pb-8">
 						{profile?.enabled && (
 							<div
 								className={cn(

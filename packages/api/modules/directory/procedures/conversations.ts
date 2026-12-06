@@ -56,12 +56,17 @@ export const listConversations = protectedProcedure
 			filter.type === "label"
 				? await labelMatchValues(mailbox, filter.label)
 				: [],
+			mailbox.email,
 		);
 		const { items, total } = await listEmailConversations(mailbox.id, {
 			search: input.search,
 			limit: input.limit,
 			offset: input.offset,
 			where,
+			// Inbox/Important/category/label tabs pick WHICH chats show, but a
+			// chat's position and preview follow its newest message, including
+			// replies you sent (like WhatsApp).
+			membershipOnly: filter.type !== "all" && filter.type !== "unread",
 		});
 		return {
 			conversations: items.map((c) => ({

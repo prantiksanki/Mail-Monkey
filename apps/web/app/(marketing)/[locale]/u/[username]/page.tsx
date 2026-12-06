@@ -286,7 +286,7 @@ export default async function CreatorProfilePage({
 			`}</style>
 
 			<div
-				className={`relative mx-auto overflow-hidden rounded-3xl px-6 pb-16 ${isCompact ? "max-w-lg pt-10" : "max-w-2xl pt-16"}`}
+				className={`relative mx-auto overflow-hidden rounded-3xl [&>*:not([aria-hidden])]:relative [&>*:not([aria-hidden])]:z-[1] px-6 pb-16 ${isCompact ? "max-w-lg pt-10" : "max-w-2xl pt-16"}`}
 				style={
 					{
 						"--profile-accent": accentColor,

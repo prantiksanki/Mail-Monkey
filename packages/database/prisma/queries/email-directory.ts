@@ -165,6 +165,11 @@ export async function listEmailConversations(
 		offset: number;
 		/** Extra email filter (category tab): only matching emails count. */
 		where?: Prisma.EmailWhereInput;
+		/**
+		 * With `where`: it only decides which organizations qualify; their
+		 * latest message, ordering and counts then use ALL visible mail.
+		 */
+		membershipOnly?: boolean;
 	},
 ): Promise<{ items: ConversationListItem[]; total: number }> {
 	const search = opts.search?.trim();
@@ -214,11 +219,35 @@ export async function listEmailConversations(
 	}
 
 	const blocked = await getBlockedSenderEmails(mailboxId);
+	if (opts.where && opts.membershipOnly) {
+		const qualifying = await db.email.groupBy({
+			by: ["organizationId"],
+			where: {
+				AND: [
+					visibleEmail(mailboxId),
+					{
+						organizationId: orgFilter
+							? { in: orgFilter }
+							: { not: null },
+					},
+					opts.where,
+				],
+			},
+		});
+		const ids = qualifying
+			.map((q) => q.organizationId)
+			.filter((id): id is string => Boolean(id));
+		if (ids.length === 0) {
+			return { items: [], total: 0 };
+		}
+		orgFilter = ids;
+	}
+
 	const base: Prisma.EmailWhereInput = {
 		AND: [
 			visibleEmail(mailboxId),
 			{ organizationId: orgFilter ? { in: orgFilter } : { not: null } },
-			...(opts.where ? [opts.where] : []),
+			...(opts.where && !opts.membershipOnly ? [opts.where] : []),
 			...(blocked.length > 0
 				? [
 						{
