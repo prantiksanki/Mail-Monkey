@@ -80,7 +80,7 @@ class VoiceAssistantScreen extends ConsumerStatefulWidget {
 }
 
 class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
-  final _recorder = AudioRecorder();
+  AudioRecorder _recorder = AudioRecorder();
   final _tts = FlutterTts();
   // Plays Sarvam's natural-voice audio; the device voice (_tts) is the fallback.
   final _player = AudioPlayer();
@@ -176,6 +176,10 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
     // Prefer live transcription: the words appear while the user speaks.
     // Fall back to recording + server transcription.
     if (await _startLive() || !mounted) return;
+    // Live failed (possibly a stuck microphone): record with a fresh recorder.
+    final stale = _recorder;
+    _recorder = AudioRecorder();
+    unawaited(stale.dispose());
     final dir = await getTemporaryDirectory();
     _path = '${dir.path}/voice_cmd_${DateTime.now().millisecondsSinceEpoch}.wav';
     await _recorder.start(
@@ -199,7 +203,10 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
   /// Opens a live Sarvam session; false if it isn't available right now.
   Future<bool> _startLive() async {
     final live = SarvamLiveListener(
-      recorder: _recorder,
+      // A fresh recorder each session: a shared one can get stuck after the
+      // answer's audio playback and then never deliver microphone audio.
+      recorder: AudioRecorder(),
+      ownsRecorder: true,
       onChanged: (text) {
         if (mounted) setState(() => _heard = text);
       },
