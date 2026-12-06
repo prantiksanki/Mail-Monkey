@@ -1,69 +1,208 @@
 "use client";
 
 import { cn } from "@repo/ui";
-import { Input } from "@repo/ui/components/input";
+import { Button } from "@repo/ui/components/button";
+import { useConfirmationAlert } from "@saas/shared/components/ConfirmationAlertProvider";
 import {
 	AlignCenterIcon,
 	AlignLeftIcon,
 	CheckIcon,
 	ImageIcon,
+	RotateCcwIcon,
 	SquareIcon,
 	ZapIcon,
 } from "lucide-react";
+import { useRef } from "react";
+import {
+	ACCENT_SWATCHES,
+	BACKGROUND_SWATCHES,
+	ColorPicker,
+	TEXT_SWATCHES,
+} from "./ColorPicker";
 import {
 	BACKGROUND_OPTIONS,
+	type BackgroundType,
 	backgroundGradient,
 	type DesignData,
+	effectivePageColors,
 	FONT_OPTIONS,
-	HEX_COLOR,
 	PATTERN_OPTIONS,
 	patternBackground,
 	WALLPAPER_OPTIONS,
 	wallpaperSwatchBackgroundImage,
 } from "./types";
 
-function ColorField({
-	label,
-	value,
-	fallback,
-	onChange,
-}: {
-	label: string;
-	value: string;
-	fallback: string;
-	onChange: (value: string) => void;
-}) {
-	return (
-		<div>
-			<p className="mb-1.5 font-medium text-sm">{label}</p>
-			<div className="flex items-center gap-2">
-				<input
-					type="color"
-					value={HEX_COLOR.test(value) ? value : fallback}
-					onChange={(e) => onChange(e.target.value)}
-					className="size-9 shrink-0 cursor-pointer rounded-md border border-border bg-transparent p-1"
-					aria-label={label}
-				/>
-				<Input
-					value={value}
-					onChange={(e) => onChange(e.target.value)}
-					placeholder={fallback}
-					className="max-w-32 font-mono text-sm uppercase"
-				/>
-			</div>
-		</div>
-	);
-}
+/** Static presets double as the background picker's gradient choices. */
+const BACKGROUND_GRADIENTS = BACKGROUND_OPTIONS.filter(
+	(option) => !option.animated,
+).map((option) => ({
+	value: option.value,
+	label: option.label,
+	image: backgroundGradient(option.value),
+}));
+
+const TEXT_SAMPLES = [
+	"Welcome to my creative page",
+	"Available for freelance projects",
+	"Let's work together",
+];
 
 export function DesignPanel({
 	data,
 	onChange,
+	onReset,
 }: {
 	data: DesignData;
 	onChange: (data: DesignData) => void;
+	/** Puts the default design in the editor (stored only on Save). */
+	onReset?: () => void;
 }) {
+	const { confirm } = useConfirmationAlert();
+	// The whole design as it was when a colour picker opened, for Cancel.
+	const beforePicker = useRef<DesignData>(data);
+	const pickerHistory = {
+		onOpen: () => {
+			beforePicker.current = data;
+		},
+		onCancel: () => onChange(beforePicker.current),
+	};
+	const colors = effectivePageColors(data);
+	const fontStack =
+		FONT_OPTIONS.find((f) => f.value === data.font)?.stack ??
+		FONT_OPTIONS[0].stack;
+	const automatic = effectivePageColors({
+		...data,
+		backgroundColor: null,
+		textColor: null,
+	});
+
 	return (
 		<div className="flex flex-col gap-6">
+			<div className="flex flex-col gap-5">
+				<p className="font-medium text-sm">Colors</p>
+				<ColorPicker
+					label="Background"
+					value={data.backgroundColor}
+					automaticColor={automatic.background}
+					swatches={BACKGROUND_SWATCHES}
+					quickColors={[
+						"#FFFFFF",
+						"#F5F5F4",
+						"#FDE2E4",
+						"#DCD3FF",
+						"#0F172A",
+						"#0B0906",
+					]}
+					gradients={BACKGROUND_GRADIENTS}
+					selectedGradient={
+						data.wallpaperStyle === "background"
+							? data.backgroundType
+							: null
+					}
+					onSelectGradient={(value) =>
+						onChange({
+							...data,
+							wallpaperStyle: "background",
+							backgroundType: value as BackgroundType,
+						})
+					}
+					onChange={(backgroundColor) =>
+						onChange({
+							...data,
+							backgroundColor,
+							// A solid colour replaces a preset background (it
+							// would be hidden under it otherwise).
+							wallpaperStyle:
+								data.wallpaperStyle === "background" &&
+								backgroundColor
+									? "fill"
+									: data.wallpaperStyle,
+						})
+					}
+					renderSample={(color) => (
+						<div
+							className="flex h-16 items-center justify-center rounded-lg border border-black/10 text-sm"
+							style={{
+								backgroundColor: color,
+								color: colors.text,
+								fontFamily: fontStack,
+							}}
+						>
+							Your page background
+						</div>
+					)}
+					{...pickerHistory}
+				/>
+				<ColorPicker
+					label="Text"
+					value={data.textColor}
+					automaticColor={automatic.text}
+					swatches={TEXT_SWATCHES}
+					quickColors={[
+						"#111111",
+						"#3F3F46",
+						"#71717A",
+						"#FFFFFF",
+						"#1E3A8A",
+						"#6D28D9",
+					]}
+					onChange={(textColor) => onChange({ ...data, textColor })}
+					renderSample={(color) => (
+						<div
+							className="flex flex-col gap-1 rounded-lg border border-black/10 p-3"
+							style={{
+								backgroundColor: colors.background,
+								color,
+								fontFamily: fontStack,
+							}}
+						>
+							<p className="font-semibold">{TEXT_SAMPLES[0]}</p>
+							<p className="text-sm">{TEXT_SAMPLES[1]}</p>
+							<p className="text-sm opacity-80">
+								{TEXT_SAMPLES[2]}
+							</p>
+						</div>
+					)}
+					{...pickerHistory}
+				/>
+				<ColorPicker
+					label="Accent (buttons and highlights)"
+					value={data.accentColor}
+					swatches={ACCENT_SWATCHES}
+					quickColors={[
+						"#6E3BFF",
+						"#2563EB",
+						"#059669",
+						"#F97316",
+						"#EC4899",
+						"#111111",
+					]}
+					onChange={(accentColor) =>
+						onChange({
+							...data,
+							accentColor: accentColor ?? "#6E3BFF",
+						})
+					}
+					renderSample={(color) => (
+						<div
+							className="flex items-center justify-center rounded-lg border border-black/10 p-3"
+							style={{ backgroundColor: colors.background }}
+						>
+							<span
+								className="rounded-full px-5 py-2 font-medium text-sm text-white"
+								style={{
+									backgroundColor: color,
+									fontFamily: fontStack,
+								}}
+							>
+								Book a call
+							</span>
+						</div>
+					)}
+					{...pickerHistory}
+				/>
+			</div>
+
 			<div>
 				<p className="mb-2 font-medium text-sm">Header</p>
 				<div className="grid grid-cols-2 gap-2">
@@ -135,7 +274,7 @@ export function DesignPanel({
 			</div>
 
 			<div>
-				<p className="mb-2 font-medium text-sm">Text</p>
+				<p className="mb-2 font-medium text-sm">Font</p>
 				<div className="grid grid-cols-2 gap-2">
 					{FONT_OPTIONS.map((option) => (
 						<button
@@ -159,38 +298,8 @@ export function DesignPanel({
 			</div>
 
 			<div>
-				<p className="mb-2 font-medium text-sm">Colors</p>
-				<div className="grid grid-cols-3 gap-4">
-					<ColorField
-						label="Accent"
-						value={data.accentColor}
-						fallback="#6E3BFF"
-						onChange={(accentColor) =>
-							onChange({ ...data, accentColor })
-						}
-					/>
-					<ColorField
-						label="Background"
-						value={data.backgroundColor}
-						fallback="#FFFFFF"
-						onChange={(backgroundColor) =>
-							onChange({ ...data, backgroundColor })
-						}
-					/>
-					<ColorField
-						label="Text"
-						value={data.textColor}
-						fallback="#111111"
-						onChange={(textColor) =>
-							onChange({ ...data, textColor })
-						}
-					/>
-				</div>
-			</div>
-
-			<div>
 				<div className="mb-2 flex items-center justify-between">
-					<p className="font-medium text-sm">Opacity</p>
+					<p className="font-medium text-sm">Wallpaper strength</p>
 					<span className="text-foreground/60 text-sm tabular-nums">
 						{Math.round(data.wallpaperOpacity * 100)}%
 					</span>
@@ -392,6 +501,31 @@ export function DesignPanel({
 							on your public page.
 						</p>
 					</div>
+				</div>
+			)}
+
+			{onReset && (
+				<div className="flex items-center justify-between gap-3 border-t pt-4">
+					<p className="text-foreground/60 text-xs">
+						Back to the default look. Nothing changes on your public
+						page until you save.
+					</p>
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() =>
+							confirm({
+								title: "Reset design to default?",
+								message:
+									"Colours, font, layout, buttons and wallpaper go back to the defaults in the editor. Your saved page only changes when you save.",
+								confirmLabel: "Reset",
+								onConfirm: onReset,
+							})
+						}
+					>
+						<RotateCcwIcon className="size-3.5" />
+						Reset to default
+					</Button>
 				</div>
 			)}
 		</div>

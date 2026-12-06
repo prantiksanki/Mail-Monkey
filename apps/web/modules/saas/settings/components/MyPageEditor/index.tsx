@@ -5,13 +5,13 @@ import { DesignPanel } from "./DesignPanel";
 import { LinksBlock, newContactFormRow, newLinkRow } from "./LinksBlock";
 import { LinksHeader } from "./LinksHeader";
 import { MyPageShell } from "./MyPageShell";
+import { useMyPageEditor } from "./MyPageStateProvider";
 import { ProfileBlock } from "./ProfileBlock";
 import { SectionCard } from "./SectionCard";
 import type { Platform } from "./types";
-import { useMyPageState } from "./useMyPageState";
 
 export function MyPageProfilePage() {
-	const state = useMyPageState();
+	const state = useMyPageEditor();
 	const { blocks, updateBlock, getBlock, reloadSession } = state;
 	const profileBlock = getBlock(blocks, "profile");
 
@@ -39,7 +39,7 @@ export function MyPageProfilePage() {
 }
 
 export function MyPageLinksPage() {
-	const state = useMyPageState();
+	const state = useMyPageEditor();
 	const { blocks, updateBlock, getBlock } = state;
 	const linksBlock = getBlock(blocks, "links");
 	const profileBlock = getBlock(blocks, "profile");
@@ -70,7 +70,7 @@ export function MyPageLinksPage() {
 }
 
 export function MyPageBookingPage() {
-	const state = useMyPageState();
+	const state = useMyPageEditor();
 	const { blocks, updateBlock, getBlock } = state;
 	const bookingBlock = getBlock(blocks, "booking");
 
@@ -93,13 +93,17 @@ export function MyPageBookingPage() {
 }
 
 export function MyPageDesignPage() {
-	const state = useMyPageState();
-	const { design, setDesign } = state;
+	const state = useMyPageEditor();
+	const { design, setDesign, resetDesign } = state;
 
 	return (
 		<MyPageShell state={state}>
 			<SectionCard title="Design">
-				<DesignPanel data={design} onChange={setDesign} />
+				<DesignPanel
+					data={design}
+					onChange={setDesign}
+					onReset={resetDesign}
+				/>
 			</SectionCard>
 		</MyPageShell>
 	);

@@ -330,14 +330,56 @@ export type DesignData = {
 	headerLayout: HeaderLayout;
 	buttonStyle: ButtonStyle;
 	accentColor: string;
-	backgroundColor: string;
-	textColor: string;
+	/** null = automatic (white, or near-black behind a wallpaper) — the public page's default. */
+	backgroundColor: string | null;
+	/** null = automatic (dark on white, white over a wallpaper). */
+	textColor: string | null;
 	font: FontOption;
 	wallpaperStyle: WallpaperStyle;
 	patternType: PatternType;
 	backgroundType: BackgroundType;
 	wallpaperOpacity: number;
 };
+
+export const DEFAULT_DESIGN: DesignData = {
+	headerLayout: "STANDARD",
+	buttonStyle: "fill",
+	accentColor: "#6E3BFF",
+	backgroundColor: null,
+	textColor: null,
+	font: "inter",
+	wallpaperStyle: "fill",
+	patternType: "noise",
+	backgroundType: "sunset",
+	wallpaperOpacity: 1,
+};
+
+/**
+ * The colours the page actually shows — the same rule as the public page
+ * (app/(marketing)/[locale]/u/[username]/page.tsx): any wallpaper means a
+ * dark page with white text unless the creator picked colours.
+ */
+export function effectivePageColors(design: DesignData): {
+	background: string;
+	text: string;
+} {
+	const hasWallpaper =
+		design.wallpaperStyle !== "fill" && design.wallpaperStyle !== "image";
+	return {
+		background:
+			design.backgroundColor && HEX_COLOR.test(design.backgroundColor)
+				? design.backgroundColor
+				: hasWallpaper
+					? "#0B0906"
+					: "#FFFFFF",
+		text:
+			design.textColor && HEX_COLOR.test(design.textColor)
+				? design.textColor
+				: hasWallpaper
+					? "#FFFFFF"
+					: "#111111",
+	};
+}
 
 export type LinkType = "url" | "contact-form";
 

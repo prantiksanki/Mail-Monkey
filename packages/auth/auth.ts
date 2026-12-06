@@ -179,12 +179,17 @@ if (zoomClientId && zoomClientSecret) {
 				email?: string;
 				first_name?: string;
 				last_name?: string;
+				verified?: number;
 			};
 			return {
 				email: p.email ?? "",
 				name:
 					[p.first_name, p.last_name].filter(Boolean).join(" ") ||
 					undefined,
+				// Better Auth refuses to link a non-trusted provider whose
+				// email isn't verified ("untrusted provider"). Zoom reports
+				// verification on /users/me as `verified: 1`.
+				emailVerified: p.verified === 1,
 			};
 		},
 	});

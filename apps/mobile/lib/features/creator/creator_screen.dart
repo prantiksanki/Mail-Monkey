@@ -34,7 +34,8 @@ class CreatorScreen extends ConsumerWidget {
             IconButton(
               tooltip: 'View my page',
               icon: const Icon(Icons.open_in_new),
-              onPressed: () => launchUrl(Uri.parse('${Env.apiBaseUrl}/u/$username'), mode: LaunchMode.externalApplication),
+              onPressed: () =>
+                  launchUrl(Uri.parse('${Env.apiBaseUrl}/u/$username'), mode: LaunchMode.externalApplication),
             ),
         ],
       ),

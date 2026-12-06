@@ -37,9 +37,11 @@ class MailboxesSettingsScreen extends ConsumerWidget {
             if (list.isEmpty)
               const EmptyView(icon: Icons.mail_outline, title: 'No mailboxes connected'),
             for (final m in list) _MailboxCard(mailbox: m),
-            const BlockedNotice(
-              'Gmail and Outlook mailboxes are connected by signing in with that account. Linking an additional '
-              'Gmail or Outlook mailbox to an existing account needs a browser session and is only available on the web.',
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => context.push(Routes.settingsIntegrations),
+              icon: const Icon(Icons.add_link),
+              label: const Text('Connect Gmail or Outlook'),
             ),
           ],
         ),

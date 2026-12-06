@@ -22,6 +22,7 @@ class CreatorService {
     bool? enabled,
     String? displayName,
     String? avatarUrl,
+    bool clearAvatar = false,
     String? bio,
     List<ProfileLink>? links,
   }) => _api.post(
@@ -29,7 +30,8 @@ class CreatorService {
     body: {
       'enabled': ?enabled,
       'displayName': ?displayName,
-      'avatarUrl': ?avatarUrl,
+      // null clears the page photo (falls back to the account photo).
+      if (clearAvatar) 'avatarUrl': null else 'avatarUrl': ?avatarUrl,
       'bio': ?bio,
       if (links != null) 'links': links.map((l) => l.toJson()).toList(),
     },
