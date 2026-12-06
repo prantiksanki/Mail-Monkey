@@ -13,23 +13,9 @@ import '../../core/config/env.dart';
 /// and sends the words back while the user is still speaking. The Sarvam
 /// key stays on the server; a one-use ticket authorizes the stream.
 class SarvamLiveListener {
-  SarvamLiveListener({
-    required this.recorder,
-    required this.onChanged,
-    required this.onLevel,
-    required this.onEnded,
-    this.ownsRecorder = false,
-  });
+  SarvamLiveListener({required this.recorder, required this.onChanged, required this.onLevel, required this.onEnded});
 
   final AudioRecorder recorder;
-
-  /// Dispose [recorder] when the session ends (a fresh recorder per session).
-  final bool ownsRecorder;
-
-  /// How long to wait for the first microphone audio before giving up. A
-  /// recorder that's stuck (e.g. after audio playback took the audio
-  /// session) opens fine but never delivers a byte.
-  static const _firstAudioTimeout = Duration(seconds: 3);
 
   /// The transcript so far: finished utterances plus the one in progress.
   final void Function(String text) onChanged;
@@ -50,7 +36,6 @@ class SarvamLiveListener {
   final _finals = <int, String>{};
   final _partials = <int, String>{};
   final _done = Completer<void>();
-  final _firstAudio = Completer<void>();
   bool _closing = false;
   String? _endMessage;
 
@@ -85,10 +70,6 @@ class SarvamLiveListener {
         const RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: 16000, numChannels: 1),
       );
       _mic = audio.listen(_onAudio);
-      await _firstAudio.future.timeout(_firstAudioTimeout);
-    } on TimeoutException {
-      await cancel();
-      throw StateError('The microphone is not delivering audio.');
     } on Object {
       await cancel();
       rethrow;
@@ -125,17 +106,9 @@ class SarvamLiveListener {
     } on Object {
       // Not recording.
     }
-    if (ownsRecorder) {
-      try {
-        await recorder.dispose();
-      } on Object {
-        // Already disposed.
-      }
-    }
   }
 
   void _onAudio(Uint8List bytes) {
-    if (!_firstAudio.isCompleted && bytes.isNotEmpty) _firstAudio.complete();
     if (_closing) return;
     onLevel(_loudness(bytes));
     _pending.add(bytes);
