@@ -151,6 +151,9 @@ const zohoScopes = (
  */
 const genericOAuthConfigs: Parameters<typeof genericOAuth>[0]["config"] = [];
 
+/** Meeting providers that may be linked to an account but never sign in. */
+const LINK_ONLY_PROVIDERS = new Set(["zoom", "zoho"]);
+
 if (zoomClientId && zoomClientSecret) {
 	genericOAuthConfigs.push({
 		providerId: "zoom",
@@ -585,7 +588,10 @@ export const auth = betterAuth({
 	account: {
 		accountLinking: {
 			enabled: true,
-			trustedProviders: ["google", "microsoft"],
+			// zoom/zoho: link-only (sign-in with them is blocked in
+			// hooks.before), so trusting them only affects linking from an
+			// already signed-in session.
+			trustedProviders: ["google", "microsoft", "zoom", "zoho"],
 			allowDifferentEmails: true,
 		},
 	},
@@ -703,6 +709,23 @@ export const auth = betterAuth({
 			}
 		}),
 		before: createAuthMiddleware(async (ctx) => {
+			// Zoom/Zoho are meeting integrations, linked from an existing
+			// session only. They're in `trustedProviders` (Zoom reports most
+			// emails as unverified), so allowing sign-in with them would let a
+			// Zoom/Zoho account auto-link into a Mail Monkey user by email.
+			if (
+				(ctx.path === "/sign-in/social" ||
+					ctx.path === "/sign-in/oauth2") &&
+				LINK_ONLY_PROVIDERS.has(
+					String(ctx.body?.provider ?? ctx.body?.providerId ?? ""),
+				)
+			) {
+				throw new APIError("FORBIDDEN", {
+					message:
+						"This provider can only be connected, not used to sign in.",
+				});
+			}
+
 			if (
 				ctx.path === "/sign-in/email" &&
 				typeof ctx.body?.email === "string"
