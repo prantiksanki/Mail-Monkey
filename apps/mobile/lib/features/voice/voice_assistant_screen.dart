@@ -179,7 +179,14 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
     final dir = await getTemporaryDirectory();
     _path = '${dir.path}/voice_cmd_${DateTime.now().millisecondsSinceEpoch}.wav';
     await _recorder.start(
-      const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1),
+      const RecordConfig(
+        encoder: AudioEncoder.wav,
+        sampleRate: 16000,
+        numChannels: 1,
+        // Keep recording through notification sounds: by default the
+        // recorder pauses whenever another sound takes audio focus.
+        audioInterruption: AudioInterruptionMode.none,
+      ),
       path: _path!,
     );
     await _amplitude?.cancel();
@@ -524,6 +531,13 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
 
   void _exit() => context.canPop() ? context.pop() : context.go(Routes.home);
 
+  /// Past assistant conversations (list, reopen, rename, delete) — the same
+  /// history as the web assistant panel.
+  void _openHistory() {
+    unawaited(_stopSpeaking());
+    unawaited(context.push(Routes.aiAssistant));
+  }
+
   @override
   Widget build(BuildContext context) => PopScope(
     // The system back gesture leaves the voice page first.
@@ -716,6 +730,12 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
               ),
               Expanded(
                 child: Text('Assistant', textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+              ),
+              IconButton(
+                key: const ValueKey('chat-history'),
+                tooltip: 'Chat history',
+                icon: const Icon(Icons.history),
+                onPressed: _openHistory,
               ),
               IconButton(tooltip: 'Close assistant', icon: const Icon(Icons.close), onPressed: _exit),
             ],

@@ -24,6 +24,7 @@ import {
 	backgroundNoisyGradientPreset,
 	DAY_KEYS,
 	type DesignData,
+	effectivePageColors,
 	FONT_OPTIONS,
 	HEX_COLOR,
 	isElegantDarkBackground,
@@ -101,8 +102,9 @@ export function PhonePreview({
 	);
 
 	const accentColor = safeColor(design.accentColor, "#6E3BFF");
-	const backgroundColor = safeColor(design.backgroundColor, "#FFFFFF");
-	const textColor = safeColor(design.textColor, "#111111");
+	// Same automatic-colour rule as the public page.
+	const { background: backgroundColor, text: textColor } =
+		effectivePageColors(design);
 	const fontStack =
 		FONT_OPTIONS.find((f) => f.value === design.font)?.stack ??
 		FONT_OPTIONS[0].stack;
@@ -127,11 +129,11 @@ export function PhonePreview({
 		isBackground && isSoftGlowBackground(design.backgroundType);
 
 	return (
-		<div className="sticky top-6 flex flex-col items-center">
-			<div className="relative rounded-[3.5rem] border-12 border-neutral-900 bg-neutral-900 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.35)]">
+		<div className="flex w-full flex-col items-center lg:sticky lg:top-6">
+			<div className="relative w-full max-w-[444px] rounded-[3.5rem] border-12 border-neutral-900 bg-neutral-900 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.35)]">
 				<div className="absolute top-0 left-1/2 z-10 h-7 w-40 -translate-x-1/2 rounded-b-2xl bg-neutral-900" />
 				<div
-					className="relative h-[900px] w-[420px] overflow-y-auto rounded-[2.8rem]"
+					className="relative h-[min(900px,calc(100vh-8rem))] min-h-[560px] w-full overflow-y-auto rounded-[2.8rem]"
 					style={{
 						backgroundColor,
 						color: textColor,

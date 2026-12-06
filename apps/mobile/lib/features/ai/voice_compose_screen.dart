@@ -68,7 +68,14 @@ class _VoiceComposeScreenState extends ConsumerState<VoiceComposeScreen> {
     final dir = await getTemporaryDirectory();
     _path = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.wav';
     await _recorder.start(
-      const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1),
+      const RecordConfig(
+        encoder: AudioEncoder.wav,
+        sampleRate: 16000,
+        numChannels: 1,
+        // Keep recording through notification sounds: by default the
+        // recorder pauses whenever another sound takes audio focus.
+        audioInterruption: AudioInterruptionMode.none,
+      ),
       path: _path!,
     );
     setState(() {

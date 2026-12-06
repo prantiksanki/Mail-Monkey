@@ -105,6 +105,15 @@ class IntegrationsService {
 
   Future<void> telegramResume() => _api.post('/telegram/resume');
 
+  /// Single-use browser URL that links [provider] (`google`, `microsoft`,
+  /// `zoom`, `zoho`) to this account — packages/api/lib/mobile-link.ts.
+  /// [reconnect] re-grants an already connected Google/Outlook account (e.g.
+  /// calendar access) without counting as a new mailbox.
+  Future<String> linkUrl(String provider, {bool reconnect = false}) async => readString(
+    asMap(await _api.post('/mobile-link/ticket', body: {'provider': provider, if (reconnect) 'reconnect': true})),
+    'url',
+  );
+
   /// [provider]: `zoom` or `zoho`.
   Future<MeetingProviderStatus> meetingStatus(String provider) async =>
       MeetingProviderStatus.fromJson(asMap(await _api.get('/$provider/status')));

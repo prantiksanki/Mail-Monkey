@@ -87,6 +87,7 @@ flutter:
     - assets/brand/
     # Theme backgrounds: every image in here shows up under Settings > Background.
     - assets/backgrounds/
+    - assets/integrations/
 
   fonts:
     - family: PlusJakartaSans

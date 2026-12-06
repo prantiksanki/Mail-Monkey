@@ -32,6 +32,7 @@ import {
 	markEmailUnread,
 	updateEmailLabels,
 } from "@repo/database";
+import { logger } from "@repo/logs";
 import { canUseAiChat } from "@repo/payments/lib/plan-limits";
 import { z } from "zod";
 import { userExpensiveLimiter } from "../../../orpc/middleware/rate-limit-user";
@@ -67,6 +68,10 @@ import { resolveLabelNameToId } from "../../mailboxes/lib/label-resolver";
 import { getMailProvider } from "../../mailboxes/lib/mail-provider";
 import { verifyMailboxOwnership } from "../../mailboxes/lib/ownership";
 import { getUserLabelsWithCounts } from "../../mailboxes/lib/user-labels";
+import {
+	classifyZohoError,
+	createZohoMeeting,
+} from "../../mailboxes/lib/zoho-meeting-client";
 import {
 	classifyZoomError,
 	createZoomMeeting,
@@ -1126,21 +1131,104 @@ export const inboxAssistant = protectedProcedure
 						attendees,
 						description,
 					}) => {
-						if (provider === "zoom") {
+						if (provider === "zoom" || provider === "zoho") {
+							const providerName =
+								provider === "zoom" ? "Zoom" : "Zoho Meeting";
+							let meeting: Awaited<
+								ReturnType<typeof createZoomMeeting>
+							>;
 							try {
-								const meeting = await createZoomMeeting(
-									context.user.id,
-									{ summary, startIso, endIso, description },
-								);
-								return { status: "ok" as const, meeting };
+								const opts = {
+									summary,
+									startIso,
+									endIso,
+									description,
+								};
+								meeting =
+									provider === "zoom"
+										? await createZoomMeeting(
+												context.user.id,
+												opts,
+											)
+										: await createZohoMeeting(
+												context.user.id,
+												opts,
+											);
 							} catch (error) {
-								const result = classifyZoomError(error);
+								const result =
+									provider === "zoom"
+										? classifyZoomError(error)
+										: classifyZohoError(error);
 								if (result.status === "needsReconnect") {
 									return {
 										status: "needsReconnect" as const,
+										message: `${providerName} isn't connected or its access expired. Tell the user to connect ${providerName} in Settings → Integrations. No meeting was created.`,
 									};
 								}
-								return { status: "error" as const };
+								return {
+									status: "error" as const,
+									message: `Creating the ${providerName} meeting failed. No meeting was created and no invites were sent.`,
+								};
+							}
+							// Zoom/Zoho only create the meeting; they send no
+							// invites. Put it on the user's calendar with the join
+							// link so the attendees get a real invite (Google/CalDAV
+							// send it), like a Google Meet created here would.
+							const eventDescription = [
+								description,
+								`Join ${providerName} meeting: ${meeting.meetLink}`,
+							]
+								.filter(Boolean)
+								.join("\n\n");
+							try {
+								const event =
+									mailbox.provider === "IMAP"
+										? await createCalDavEvent(
+												mailbox.accountId,
+												{
+													summary,
+													description:
+														eventDescription,
+													attendees,
+													organizerEmail:
+														mailbox.email,
+													startIso,
+													endIso,
+												},
+											)
+										: await createCalendarEvent(
+												mailbox.accountId,
+												{
+													summary,
+													startIso,
+													endIso,
+													attendees,
+													description:
+														eventDescription,
+												},
+											);
+								return {
+									status: "ok" as const,
+									meeting,
+									calendarEvent: event,
+									invitesSentTo: attendees ?? [],
+								};
+							} catch (error) {
+								logger.error(
+									"[inbox-assistant] meeting created but calendar invite failed",
+									{
+										error:
+											error instanceof Error
+												? error.message
+												: String(error),
+									},
+								);
+								return {
+									status: "partial" as const,
+									meeting,
+									invitesSentTo: [],
+									message: `The ${providerName} meeting was created, but adding it to the calendar and inviting attendees FAILED. Tell the user this plainly, give them the join link, and offer to email the link to the attendees with sendEmail. Do NOT say invites were sent or that it is on the calendar.`,
+								};
 							}
 						}
 						if (mailbox.provider === "IMAP") {

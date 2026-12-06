@@ -92,7 +92,13 @@ function summarize(toolName: string, input: ToolInput): string {
 			const attendees = Array.isArray(input.attendees)
 				? (input.attendees as string[]).join(", ")
 				: undefined;
-			return `${input.summary ?? "Meeting"} — ${formatDateTime(input.startIso)} to ${formatDateTime(input.endIso)}${attendees ? ` · Invites: ${attendees}` : ""}`;
+			const providerLabel =
+				input.provider === "zoom"
+					? "Zoom"
+					: input.provider === "zoho"
+						? "Zoho Meeting"
+						: "Google Meet";
+			return `${providerLabel}: ${input.summary ?? "Meeting"} — ${formatDateTime(input.startIso)} to ${formatDateTime(input.endIso)}${attendees ? ` · Invites: ${attendees}` : ""}`;
 		}
 		case "createCalendarEvent": {
 			const attendees = Array.isArray(input.attendees)
@@ -148,6 +154,14 @@ function outcomeFor(
 		return {
 			ok: false,
 			message: "The Google Calendar API is temporarily disabled.",
+		};
+	}
+	if (status === "partial") {
+		const link = (output as { meeting?: { meetLink?: string } }).meeting
+			?.meetLink;
+		return {
+			ok: false,
+			message: `Meeting created${link ? ` (${link})` : ""}, but it couldn't be added to the calendar, so no invites were sent.`,
 		};
 	}
 	if (status === "error") {

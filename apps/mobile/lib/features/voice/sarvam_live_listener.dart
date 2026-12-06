@@ -67,7 +67,14 @@ class SarvamLiveListener {
     socket.listen(_onMessage, onDone: _onSocketDone, onError: (Object _) => _onSocketDone(), cancelOnError: true);
     try {
       final audio = await recorder.startStream(
-        const RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: 16000, numChannels: 1),
+        const RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: 16000,
+          numChannels: 1,
+          // Keep recording through notification sounds: by default the
+          // recorder pauses whenever another sound takes audio focus.
+          audioInterruption: AudioInterruptionMode.none,
+        ),
       );
       _mic = audio.listen(_onAudio);
     } on Object {
