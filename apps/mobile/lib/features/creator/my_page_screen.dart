@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,29 +8,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/env.dart';
 import '../../models/creator.dart';
-import '../../models/json.dart';
 import '../../shared/widgets/state_views.dart';
 import '../auth/auth_controller.dart';
 import '../settings/settings_providers.dart';
+import 'color_picker_sheet.dart';
+import 'my_page_design.dart';
+import 'my_page_preview.dart';
 
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _fonts = {'inter': 'Inter', 'serif': 'Georgia', 'rounded': 'Rounded', 'mono': 'Mono'};
-const _buttonStyles = {'fill': 'Fill', 'outline': 'Outline', 'soft': 'Soft'};
-const _wallpapers = {
-  'fill': 'Fill',
-  'gradient': 'Gradient',
-  'blur': 'Blur',
-  'pattern': 'Pattern',
-  'background': 'Background',
-};
-const _patterns = {'noise': 'Noise', 'grid': 'Grid', 'blob': 'Blob', 'dots': 'Dots'};
-const _backgrounds = [
-  'sunset', 'ocean', 'forest', 'candy', 'midnight', 'peach', 'prism', 'lava', 'plasma', 'pulse', 'vortex', //
-  'mist', 'stars', 'particles', 'sunsetGlow', 'oceanicDepth', 'forestCanopy', 'cosmicNebula', 'desertDawn',
-  'fieryEmbers', 'lavenderDreams', 'arcticHaze', 'retroWave', 'violetGlow', 'elegantDark', 'livingOrigami',
-  'paperShader', 'softGlow',
-];
-final _hex = RegExp(r'^#[0-9a-fA-F]{6}$');
 
 /// Editable copy of one day's availability (null = unavailable).
 class _DayWindow {
@@ -47,6 +33,10 @@ class MyPageScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(creatorProfileProvider);
+    // Keep the editor (and its unsaved changes) while the profile refetches
+    // after a save.
+    final value = profile.value;
+    if (value != null) return _Editor(profile: value);
     return profile.when(
       loading: () => Scaffold(
         appBar: AppBar(title: const Text('My Page')),
@@ -77,13 +67,24 @@ class _EditorState extends ConsumerState<_Editor> {
   late String? _avatarUrl = widget.profile.avatarUrl;
   late final _username = TextEditingController(text: ref.read(authControllerProvider).value?.user.username ?? '');
   late List<ProfileLink> _links = [...widget.profile.links];
+
+  /// Stable ids for the link rows, so editing one doesn't rebuild its fields.
+  late List<int> _linkIds = [for (var i = 0; i < _links.length; i++) i];
+  late int _nextLinkId = _links.length;
   late bool _bookingEnabled = widget.profile.bookingEnabled;
   late final List<_DayWindow?> _week = _loadWeek(widget.profile.availability);
-  late final _accent = TextEditingController(text: widget.profile.accentColor);
-  late String _layout = widget.profile.layout;
-  late final JsonMap _design = {...widget.profile.design};
+
+  /// The one design state: controls write it, the preview reads it.
+  late PageDesign _design = _savedDesign;
+  late String _savedSnapshot = _snapshot();
   bool _saving = false;
   bool _uploading = false;
+
+  PageDesign get _savedDesign => PageDesign.fromSaved(
+    accentColor: widget.profile.accentColor,
+    layout: widget.profile.layout,
+    design: widget.profile.design,
+  );
 
   static List<_DayWindow?> _loadWeek(List<AvailabilityWindow> windows) {
     final week = List<_DayWindow?>.filled(7, null);
@@ -95,15 +96,52 @@ class _EditorState extends ConsumerState<_Editor> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    for (final c in [_displayName, _bio]) {
+      c.addListener(_onTextChanged);
+    }
+  }
+
+  @override
   void dispose() {
     _displayName.dispose();
     _bio.dispose();
     _username.dispose();
-    _accent.dispose();
     super.dispose();
   }
 
+  void _onTextChanged() => setState(() {});
+
+  /// Everything Save writes, to tell whether there are unsaved changes.
+  String _snapshot() => jsonEncode({
+    'enabled': _enabled,
+    'displayName': _displayName.text.trim(),
+    'bio': _bio.text,
+    'avatar': _avatarUrl,
+    'links': [for (final l in _links) l.toJson()],
+    'booking': _bookingEnabled,
+    'week': [for (final d in _week) d == null ? null : '${d.start}-${d.end}'],
+    'design': _design.signature,
+  });
+
+  bool get _dirty => _snapshot() != _savedSnapshot;
+
   String get _pageUrl => '${Env.apiBaseUrl}/u/${_username.text.trim()}';
+
+  PagePreviewContent get _previewContent => PagePreviewContent(
+    displayName: _displayName.text.trim().isNotEmpty
+        ? _displayName.text
+        : ref.read(authControllerProvider).value?.user.name ?? '',
+    username: _username.text,
+    bio: _bio.text,
+    avatarUrl: _avatarUrl ?? ref.read(authControllerProvider).value?.user.image,
+    links: _links,
+    bookingEnabled: _bookingEnabled,
+    meetingLengthMinutes: widget.profile.meetingLengthMinutes,
+  );
+
+  void _setDesign(PageDesign next) => setState(() => _design = next);
 
   Future<void> _saveUsername() async {
     final next = _username.text.trim();
@@ -138,29 +176,27 @@ class _EditorState extends ConsumerState<_Editor> {
     return RegExp('^https?://', caseSensitive: false).hasMatch(t) ? t : 'https://$t';
   }
 
-  Future<void> _save() async {
-    if (!_hex.hasMatch(_accent.text.trim())) {
-      showMessage(context, 'Use a hex color like #6E3BFF', error: true);
-      return;
-    }
-    for (final key in ['backgroundColor', 'textColor']) {
-      final v = _design[key];
-      if (v is String && v.isNotEmpty && !_hex.hasMatch(v)) {
-        showMessage(context, 'Use hex colors like #FFFFFF', error: true);
-        return;
-      }
-    }
+  /// Returns whether everything was saved.
+  Future<bool> _save() async {
     // Skip rows with no label or (for URL links) no URL, like the web.
     final links = [
       for (final l in _links)
         if (l.label.trim().isNotEmpty && (l.isContactForm || (l.url?.trim().isNotEmpty ?? false)))
           l.copyWith(label: l.label.trim(), url: l.isContactForm ? null : _normalizeUrl(l.url!)),
     ];
+    for (var i = 0; i < 7; i++) {
+      final d = _week[i];
+      if (d != null && d.start.compareTo(d.end) >= 0) {
+        showMessage(context, '${_days[i]}: the start time must be before the end time', error: true);
+        return false;
+      }
+    }
     final availability = [
       for (var i = 0; i < 7; i++)
         if (_week[i] != null)
           AvailabilityWindow(dayOfWeek: (i + 1) % 7, startTime: _week[i]!.start, endTime: _week[i]!.end),
     ];
+    final snapshot = _snapshot();
     setState(() => _saving = true);
     final service = ref.read(creatorServiceProvider);
     try {
@@ -168,59 +204,162 @@ class _EditorState extends ConsumerState<_Editor> {
         service.update(
           displayName: _displayName.text.trim(),
           avatarUrl: _avatarUrl,
+          clearAvatar: _avatarUrl == null,
           bio: _bio.text,
           enabled: _enabled,
           links: links,
         ),
         service.updateBookingSettings(bookingEnabled: _bookingEnabled, availability: availability),
-        service.updateBranding(accentColor: _accent.text.trim(), layout: _layout, design: _design),
+        service.updateBranding(accentColor: _design.accentHex, layout: _design.layout, design: _design.toDesignJson()),
       ]);
+      _savedSnapshot = snapshot;
       ref.invalidate(creatorProfileProvider);
       if (mounted) showMessage(context, 'My Page saved');
+      return true;
     } on Exception catch (e) {
       if (mounted) showMessage(context, "Couldn't save My Page: ${errorMessage(e)}", error: true);
+      return false;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
+  /// Puts every field back to what was last saved.
+  void _discard() {
+    final p = widget.profile;
+    setState(() {
+      _enabled = p.enabled;
+      _displayName.text = p.displayName ?? '';
+      _bio.text = p.bio;
+      _avatarUrl = p.avatarUrl;
+      _links = [...p.links];
+      _linkIds = [for (var i = 0; i < _links.length; i++) _nextLinkId + i];
+      _nextLinkId += _links.length;
+      _bookingEnabled = p.bookingEnabled;
+      final week = _loadWeek(p.availability);
+      for (var i = 0; i < 7; i++) {
+        _week[i] = week[i];
+      }
+      _design = _savedDesign;
+      _savedSnapshot = _snapshot();
+    });
+  }
+
+  Future<void> _resetDesign() async {
+    final ok = await confirmAction(
+      context,
+      title: 'Reset the design?',
+      message:
+          'Colours, font, buttons, layout and wallpaper go back to the defaults. '
+          'Nothing changes on your live page until you tap Save.',
+      confirmLabel: 'Reset',
+    );
+    if (ok) _setDesign(const PageDesign());
+  }
+
+  Future<void> _confirmLeave() async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Unsaved changes'),
+        content: const Text('Save your changes to My Page before leaving?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, 'stay'), child: const Text('Keep editing')),
+          TextButton(onPressed: () => Navigator.pop(context, 'discard'), child: const Text('Discard')),
+          TextButton(onPressed: () => Navigator.pop(context, 'save'), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'discard' || (choice == 'save' && await _save())) {
+      _savedSnapshot = _snapshot();
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
+  void _openFullPreview() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (context) => Scaffold(
+        appBar: AppBar(title: const Text('Preview')),
+        body: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: MyPagePreview(design: _design, content: _previewContent),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final hasUsername = ref.watch(authControllerProvider).value?.user.username?.isNotEmpty ?? false;
-    return DefaultTabController(
-      length: 4,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('My Page'),
-          actions: [
-            if (hasUsername) ...[
-              IconButton(
-                tooltip: 'Copy link',
-                icon: const Icon(Icons.link),
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: _pageUrl));
-                  if (context.mounted) showMessage(context, 'Link copied');
+    final dirty = _dirty;
+    return PopScope(
+      canPop: !dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_confirmLeave());
+      },
+      child: DefaultTabController(
+        length: 4,
+        initialIndex: 0,
+        child: Scaffold(
+          appBar: AppBar(
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('My Page'),
+                if (dirty)
+                  Text(
+                    'Unsaved changes',
+                    key: const Key('my-page-unsaved'),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.tertiary),
+                  ),
+              ],
+            ),
+            actions: [
+              IconButton(tooltip: 'Preview', icon: const Icon(Icons.visibility_outlined), onPressed: _openFullPreview),
+              TextButton(onPressed: _saving || !dirty ? null : _save, child: Text(_saving ? 'Saving…' : 'Save')),
+              PopupMenuButton<String>(
+                tooltip: 'More',
+                onSelected: (v) async {
+                  switch (v) {
+                    case 'copy':
+                      await Clipboard.setData(ClipboardData(text: _pageUrl));
+                      if (context.mounted) showMessage(context, 'Link copied');
+                    case 'live':
+                      await launchUrl(Uri.parse(_pageUrl), mode: LaunchMode.externalApplication);
+                    case 'discard':
+                      _discard();
+                    case 'reset':
+                      await _resetDesign();
+                  }
                 },
-              ),
-              IconButton(
-                tooltip: 'View live',
-                icon: const Icon(Icons.open_in_new),
-                onPressed: () => launchUrl(Uri.parse(_pageUrl), mode: LaunchMode.externalApplication),
+                itemBuilder: (_) => [
+                  if (hasUsername) ...[
+                    const PopupMenuItem(value: 'copy', child: Text('Copy link')),
+                    const PopupMenuItem(value: 'live', child: Text('View live page')),
+                  ],
+                  PopupMenuItem(value: 'discard', enabled: dirty, child: const Text('Discard changes')),
+                  const PopupMenuItem(value: 'reset', child: Text('Reset design to default')),
+                ],
               ),
             ],
-            TextButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving…' : 'Save')),
-          ],
-          bottom: const TabBar(
-            indicatorPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            tabs: [
-              Tab(text: 'Profile'),
-              Tab(text: 'Links'),
-              Tab(text: 'Booking'),
-              Tab(text: 'Design'),
-            ],
+            // Four short labels share the width, so none is cut off.
+            bottom: const TabBar(
+              labelPadding: EdgeInsets.symmetric(horizontal: 2),
+              indicatorPadding: EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              tabs: [
+                Tab(text: 'Profile'),
+                Tab(text: 'Links'),
+                Tab(text: 'Booking'),
+                Tab(text: 'Design'),
+              ],
+            ),
           ),
+          body: TabBarView(children: [_profileTab(), _linksTab(), _bookingTab(), _designTab()]),
         ),
-        body: TabBarView(children: [_profileTab(), _linksTab(), _bookingTab(), _designTab()]),
       ),
     );
   }
@@ -243,6 +382,7 @@ class _EditorState extends ConsumerState<_Editor> {
                 controller: _username,
                 autocorrect: false,
                 decoration: const InputDecoration(labelText: 'Username', prefixText: '/u/'),
+                onChanged: (_) => setState(() {}),
               ),
             ),
             TextButton(onPressed: _saveUsername, child: const Text('Save')),
@@ -262,12 +402,15 @@ class _EditorState extends ConsumerState<_Editor> {
               child: photo == null ? const Icon(Icons.person) : null,
             ),
             const SizedBox(width: 12),
-            OutlinedButton.icon(
-              onPressed: _uploading ? null : _pickPhoto,
-              icon: _uploading
-                  ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.photo_outlined),
-              label: const Text('Change photo'),
+            Flexible(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: _uploading ? null : _pickPhoto,
+                icon: _uploading
+                    ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.photo_outlined),
+                label: const Text('Change photo'),
+              ),
             ),
             if (_avatarUrl != null)
               IconButton(
@@ -301,35 +444,41 @@ class _EditorState extends ConsumerState<_Editor> {
     children: [
       for (var i = 0; i < _links.length; i++)
         _LinkEditor(
-          key: ObjectKey(_links[i]),
+          key: ValueKey(_linkIds[i]),
           link: _links[i],
-          onChanged: (l) => _links[i] = l,
-          onRemove: () => setState(() => _links = [..._links]..removeAt(i)),
+          onChanged: (l) => setState(() => _links = [..._links]..[i] = l),
+          onRemove: () => setState(() {
+            _links = [..._links]..removeAt(i);
+            _linkIds = [..._linkIds]..removeAt(i);
+          }),
           onMove: (delta) {
             final j = i + delta;
             if (j < 0 || j >= _links.length) return;
             setState(() {
               final next = [..._links];
-              final item = next.removeAt(i);
-              next.insert(j, item);
+              final ids = [..._linkIds];
+              next.insert(j, next.removeAt(i));
+              ids.insert(j, ids.removeAt(i));
               _links = next;
+              _linkIds = ids;
             });
           },
         ),
       if (_links.length < 10)
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: [
             OutlinedButton.icon(
-              onPressed: () =>
-                  setState(() => _links = [..._links, const ProfileLink(label: '', url: '', platform: 'website')]),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: () => _addLink(const ProfileLink(label: '', url: '', platform: 'website')),
               icon: const Icon(Icons.add_link),
               label: const Text('Add link'),
             ),
             if (!_links.any((l) => l.isContactForm))
               OutlinedButton.icon(
-                onPressed: () =>
-                    setState(() => _links = [..._links, const ProfileLink(label: 'Contact me', type: 'contact-form')]),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: () => _addLink(const ProfileLink(label: 'Contact me', type: 'contact-form')),
                 icon: const Icon(Icons.mail_outline),
                 label: const Text('Add contact form'),
               ),
@@ -337,6 +486,11 @@ class _EditorState extends ConsumerState<_Editor> {
         ),
     ],
   );
+
+  void _addLink(ProfileLink link) => setState(() {
+    _links = [..._links, link];
+    _linkIds = [..._linkIds, _nextLinkId++];
+  });
 
   Widget _bookingTab() => ListView(
     padding: const EdgeInsets.all(16),
@@ -372,73 +526,535 @@ class _EditorState extends ConsumerState<_Editor> {
     ],
   );
 
-  Widget _designTab() {
-    String pick(String key, String fallback) => (_design[key] as String?) ?? fallback;
-    Widget dropdown(String label, String key, Map<String, String> options, String fallback) => Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: DropdownButtonFormField<String>(
-        initialValue: options.containsKey(pick(key, fallback)) ? pick(key, fallback) : fallback,
-        decoration: InputDecoration(labelText: label),
-        items: [for (final e in options.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-        onChanged: (v) => setState(() => _design[key] = v),
-      ),
-    );
-    Widget colorField(String label, String key) => Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TextFormField(
-        initialValue: _design[key] as String? ?? '',
-        decoration: InputDecoration(labelText: label, hintText: '#FFFFFF'),
-        onChanged: (v) => v.trim().isEmpty ? _design.remove(key) : _design[key] = v.trim(),
-      ),
-    );
-    final wallpaper = pick('wallpaperStyle', 'fill');
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        TextField(
-          controller: _accent,
-          decoration: InputDecoration(
-            labelText: 'Accent color',
-            hintText: '#6E3BFF',
-            suffixIcon: Padding(
-              padding: const EdgeInsets.all(12),
-              child: CircleAvatar(radius: 10, backgroundColor: _parseColor(_accent.text)),
+  // --- Design --------------------------------------------------------------
+
+  Widget _designTab() => LayoutBuilder(
+    builder: (context, box) {
+      final previewHeight = (box.maxHeight * 0.42).clamp(170.0, 380.0);
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: SizedBox(
+              height: previewHeight,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: MyPagePreview(design: _design, content: _previewContent),
+                  ),
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Material(
+                      color: Colors.black54,
+                      shape: const StadiumBorder(),
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: _openFullPreview,
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.open_in_full, size: 14, color: Colors.white),
+                              SizedBox(width: 6),
+                              Text('Full preview', style: TextStyle(color: Colors.white, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: _layout == 'COMPACT' ? 'COMPACT' : 'STANDARD',
-          decoration: const InputDecoration(labelText: 'Layout'),
-          items: const [
-            DropdownMenuItem(value: 'STANDARD', child: Text('Standard')),
-            DropdownMenuItem(value: 'COMPACT', child: Text('Compact')),
+          Expanded(child: _designControls()),
+        ],
+      );
+    },
+  );
+
+  Widget _designControls() {
+    final d = _design;
+    final theme = Theme.of(context);
+    return ListView(
+      key: const Key('design-controls'),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      children: [
+        const _SectionTitle('Colours'),
+        _ColorRow(
+          key: const Key('color-row-background'),
+          label: 'Background',
+          value: d.backgroundColor,
+          gradient: d.wallpaperStyle == 'background' ? backgroundPresetGradient(d.backgroundType) : null,
+          caption: d.wallpaperStyle == 'background'
+              ? pageBackgrounds[d.backgroundType]?.label
+              : d.backgroundColor == null
+              ? 'Automatic'
+              : toHex(d.backgroundColor!),
+          quick: const [
+            Color(0xFFFFFFFF),
+            Color(0xFFFEF9EF),
+            Color(0xFFCDEAFE),
+            Color(0xFFE2D9F3),
+            Color(0xFF111827),
+            Color(0xFF0B0906),
           ],
-          onChanged: (v) => setState(() => _layout = v ?? _layout),
+          onQuick: (c) => _setDesign(_withBackground(d, ColorChoice.color(c))),
+          onMore: _pickBackground,
         ),
-        const SizedBox(height: 12),
-        dropdown('Button style', 'buttonStyle', _buttonStyles, 'fill'),
-        dropdown('Font', 'font', _fonts, 'inter'),
-        colorField('Background color', 'backgroundColor'),
-        colorField('Text color', 'textColor'),
-        dropdown('Wallpaper', 'wallpaperStyle', _wallpapers, 'fill'),
-        if (wallpaper == 'pattern') dropdown('Pattern', 'patternType', _patterns, 'noise'),
-        if (wallpaper == 'background')
-          dropdown('Background', 'backgroundType', {for (final b in _backgrounds) b: b}, 'sunset'),
-        if (wallpaper != 'fill') ...[
-          const Text('Wallpaper opacity'),
-          Slider(
-            value: ((_design['wallpaperOpacity'] as num?) ?? 1).toDouble().clamp(0, 1),
-            onChanged: (v) => setState(() => _design['wallpaperOpacity'] = double.parse(v.toStringAsFixed(2))),
+        _ColorRow(
+          key: const Key('color-row-text'),
+          label: 'Text',
+          value: d.textColor,
+          caption: d.textColor == null ? 'Automatic' : toHex(d.textColor!),
+          quick: const [
+            Color(0xFF111111),
+            Color(0xFF374151),
+            Color(0xFFFFFFFF),
+            Color(0xFF1E3A8A),
+            Color(0xFF7C3AED),
+            Color(0xFFDC2626),
+          ],
+          onQuick: (c) => _setDesign(d.copyWith(textColor: c)),
+          onMore: _pickText,
+        ),
+        _ColorRow(
+          key: const Key('color-row-accent'),
+          label: 'Accent · buttons',
+          value: d.accentColor,
+          caption: toHex(d.accentColor),
+          quick: const [
+            Color(0xFF6E3BFF),
+            Color(0xFF2563EB),
+            Color(0xFF10B981),
+            Color(0xFFF59E0B),
+            Color(0xFFEF4444),
+            Color(0xFFEC4899),
+          ],
+          onQuick: (c) => _setDesign(d.copyWith(accentColor: c)),
+          onMore: _pickAccent,
+        ),
+        const _SectionTitle('Font'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final e in pageFonts.entries)
+              ChoiceChip(
+                key: Key('font-${e.key}'),
+                label: Text(e.value, style: TextStyle(fontFamily: pageFontFamily(e.key))),
+                selected: d.font == e.key,
+                onSelected: (_) => _setDesign(d.copyWith(font: e.key)),
+              ),
+          ],
+        ),
+        const _SectionTitle('Layout'),
+        SegmentedButton<String>(
+          showSelectedIcon: false,
+          segments: [for (final e in pageLayouts.entries) ButtonSegment(value: e.key, label: Text(e.value))],
+          selected: {d.layout},
+          onSelectionChanged: (s) => _setDesign(d.copyWith(layout: s.first)),
+        ),
+        const _SectionTitle('Buttons'),
+        Row(
+          children: [
+            for (final e in pageButtonStyles.entries)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: _ButtonStyleOption(
+                    key: Key('button-${e.key}'),
+                    style: e.key,
+                    label: e.value,
+                    accent: d.accentColor,
+                    selected: d.buttonStyle == e.key,
+                    onTap: () => _setDesign(d.copyWith(buttonStyle: e.key)),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const _SectionTitle('Wallpaper'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final e in pageWallpapers.entries)
+              ChoiceChip(
+                key: Key('wallpaper-${e.key}'),
+                label: Text(e.value),
+                selected: d.wallpaperStyle == e.key,
+                onSelected: (_) => _setDesign(d.copyWith(wallpaperStyle: e.key)),
+              ),
+          ],
+        ),
+        if (d.wallpaperStyle == 'pattern') ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final e in pagePatterns.entries)
+                ChoiceChip(
+                  label: Text(e.value),
+                  selected: d.patternType == e.key,
+                  onSelected: (_) => _setDesign(d.copyWith(patternType: e.key)),
+                ),
+            ],
           ),
         ],
+        if (d.wallpaperStyle == 'background') ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 78,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final e in pageBackgrounds.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: _PresetTile(
+                      keyName: e.key,
+                      label: e.value.label,
+                      animated: e.value.animated,
+                      selected: d.backgroundType == e.key,
+                      onTap: () => _setDesign(d.copyWith(backgroundType: e.key)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (pageBackgrounds[d.backgroundType]?.animated ?? false)
+            Text(
+              'Animated on your public page; shown here as a still.',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+        ],
+        if (d.wallpaperStyle != 'fill') ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text('Wallpaper strength'),
+              Expanded(
+                child: Slider(
+                  value: d.wallpaperOpacity,
+                  onChanged: (v) => _setDesign(d.copyWith(wallpaperOpacity: v)),
+                ),
+              ),
+              SizedBox(width: 40, child: Text('${(d.wallpaperOpacity * 100).round()}%')),
+            ],
+          ),
+        ],
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _resetDesign,
+            icon: const Icon(Icons.restart_alt),
+            label: const Text('Reset design to default'),
+          ),
+        ),
       ],
     );
   }
 
-  static Color? _parseColor(String hex) =>
-      _hex.hasMatch(hex.trim()) ? Color(int.parse('FF${hex.trim().substring(1)}', radix: 16)) : null;
+  /// A solid colour replaces a preset background (which would cover it);
+  /// gradient / glow / pattern stay as translucent layers over it.
+  static PageDesign _withBackground(PageDesign d, ColorChoice choice) {
+    if (choice.preset != null) return d.copyWith(wallpaperStyle: 'background', backgroundType: choice.preset);
+    final base = d.wallpaperStyle == 'background' ? d.copyWith(wallpaperStyle: 'fill') : d;
+    return choice.automatic ? base.copyWith(clearBackground: true) : base.copyWith(backgroundColor: choice.color);
+  }
+
+  Future<void> _pickBackground() async {
+    final before = _design;
+    final result = await showColorPickerSheet(
+      context,
+      title: 'Background',
+      initial: before.effectiveBackground,
+      swatches: backgroundSwatches,
+      allowAutomatic: true,
+      isAutomatic: before.backgroundColor == null && before.wallpaperStyle != 'background',
+      showGradients: true,
+      selectedPreset: before.wallpaperStyle == 'background' ? before.backgroundType : null,
+      onPreview: (c) => _setDesign(_withBackground(before, c)),
+      sample: (c) => colorBlockSample(c, before.effectiveText, 'Your page background'),
+    );
+    if (result == null) _setDesign(before);
+  }
+
+  Future<void> _pickText() async {
+    final before = _design;
+    final result = await showColorPickerSheet(
+      context,
+      title: 'Text colour',
+      initial: before.effectiveText,
+      swatches: textSwatches,
+      allowAutomatic: true,
+      isAutomatic: before.textColor == null,
+      onPreview: (c) =>
+          _setDesign(c.automatic ? before.copyWith(clearText: true) : before.copyWith(textColor: c.color)),
+      sample: (c) => textColorSample(c, before.effectiveBackground, pageFontFamily(before.font)),
+    );
+    if (result == null) _setDesign(before);
+  }
+
+  Future<void> _pickAccent() async {
+    final before = _design;
+    final result = await showColorPickerSheet(
+      context,
+      title: 'Accent colour',
+      initial: before.accentColor,
+      swatches: accentSwatches,
+      onPreview: (c) => _setDesign(before.copyWith(accentColor: c.color)),
+      sample: (c) => colorBlockSample(c, Colors.white, 'Let\'s work together'),
+    );
+    if (result == null) _setDesign(before);
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 8),
+    child: Text(
+      text.toUpperCase(),
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
+    ),
+  );
+}
+
+/// Label + current colour + a few quick swatches + "More" (full picker).
+class _ColorRow extends StatelessWidget {
+  const _ColorRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.caption,
+    required this.quick,
+    required this.onQuick,
+    required this.onMore,
+    this.gradient,
+  });
+
+  final String label;
+  final Color? value;
+  final String? caption;
+  final Gradient? gradient;
+  final List<Color> quick;
+  final ValueChanged<Color> onQuick;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onMore,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: gradient == null ? value ?? Colors.transparent : null,
+                      gradient: gradient,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    child: value == null && gradient == null
+                        ? Icon(Icons.auto_awesome, size: 16, color: scheme.onSurfaceVariant)
+                        : null,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label, style: Theme.of(context).textTheme.titleSmall),
+                        if (caption != null)
+                          Text(
+                            caption!,
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.palette_outlined, size: 20),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final c in quick)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: _QuickSwatch(
+                      color: c,
+                      selected: value != null && gradient == null && toHex(value!) == toHex(c),
+                      onTap: () => onQuick(c),
+                    ),
+                  ),
+                ActionChip(avatar: const Icon(Icons.colorize, size: 16), label: const Text('More'), onPressed: onMore),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickSwatch extends StatelessWidget {
+  const _QuickSwatch({required this.color, required this.selected, required this.onTap});
+
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Colour ${toHex(color)}',
+      child: GestureDetector(
+        key: Key('quick-${toHex(color)}'),
+        onTap: onTap,
+        child: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: Border.all(color: selected ? scheme.primary : scheme.outlineVariant, width: selected ? 3 : 1),
+          ),
+          child: selected
+              ? Icon(Icons.check, size: 16, color: color.computeLuminance() > 0.5 ? Colors.black : Colors.white)
+              : null,
+        ),
+      ),
+    );
+  }
+}
+
+class _ButtonStyleOption extends StatelessWidget {
+  const _ButtonStyleOption({
+    super.key,
+    required this.style,
+    required this.label,
+    required this.accent,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String style;
+  final String label;
+  final Color accent;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (bg, fg, border) = switch (style) {
+      'outline' => (Colors.transparent, accent, Border.all(color: accent, width: 1.5)),
+      'soft' => (accent.withValues(alpha: 0.12), accent, null),
+      _ => (accent, Colors.white, null),
+    };
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: selected ? scheme.primary : scheme.outlineVariant, width: selected ? 2 : 1),
+        ),
+        child: Column(
+          children: [
+            Container(
+              height: 26,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: bg, border: border, borderRadius: BorderRadius.circular(99)),
+              child: Text(
+                'Button',
+                style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(label, style: Theme.of(context).textTheme.labelMedium),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PresetTile extends StatelessWidget {
+  const _PresetTile({
+    required this.keyName,
+    required this.label,
+    required this.animated,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String keyName;
+  final String label;
+  final bool animated;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      key: Key('preset-$keyName'),
+      onTap: onTap,
+      child: SizedBox(
+        width: 64,
+        child: Column(
+          children: [
+            Container(
+              height: 50,
+              decoration: BoxDecoration(
+                gradient: backgroundPresetGradient(keyName),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: selected ? scheme.primary : scheme.outlineVariant, width: selected ? 3 : 1),
+              ),
+              child: animated
+                  ? const Align(
+                      alignment: Alignment.topRight,
+                      child: Icon(Icons.bolt, size: 14, color: Colors.white),
+                    )
+                  : null,
+            ),
+            const SizedBox(height: 4),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _LinkEditor extends StatelessWidget {

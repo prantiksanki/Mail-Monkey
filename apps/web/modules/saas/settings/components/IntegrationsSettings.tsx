@@ -20,7 +20,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useFormatter } from "next-intl";
 import { useEffect, useState } from "react";
-import { siGooglemeet, siZoho, siZoom } from "simple-icons";
+import { siGooglecalendar, siGooglemeet, siZoho, siZoom } from "simple-icons";
 import { toast } from "sonner";
 import { TelegramConnectBlock } from "./TelegramConnectBlock";
 
@@ -480,6 +480,34 @@ function CalendarIntegrations() {
 			description="Connect a calendar to automatically detect meeting invites and scheduling emails."
 		>
 			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				<IntegrationCard
+					icon={
+						<BrandIcon icon={siGooglecalendar} className="size-6" />
+					}
+					name="Google Calendar"
+					status={
+						hasGoogle
+							? "Connected via Gmail"
+							: "Connect Gmail first"
+					}
+					description={
+						hasGoogle
+							? "Meeting invites and scheduling emails are detected from your Google Calendar. Reconnect to grant calendar access."
+							: "Connect a Gmail account above to use its Google Calendar."
+					}
+					action={
+						<Button
+							type="button"
+							variant="neoPrimary"
+							size="sm"
+							disabled={!hasGoogle}
+							loading={reconnecting}
+							onClick={enableGoogleMeet}
+						>
+							{hasGoogle ? "Reconnect" : "Connect"}
+						</Button>
+					}
+				/>
 				<IntegrationCard
 					icon={<BrandIcon icon={siGooglemeet} className="size-6" />}
 					name="Google Meet"

@@ -1,11 +1,13 @@
 "use client";
 
 import { Button } from "@repo/ui/components/button";
+import { useConfirmationAlert } from "@saas/shared/components/ConfirmationAlertProvider";
 import {
 	CheckIcon,
 	CopyIcon,
 	ExternalLinkIcon,
 	Loader2Icon,
+	Undo2Icon,
 } from "lucide-react";
 import type { PropsWithChildren } from "react";
 
@@ -27,15 +29,24 @@ export function MyPageShell({
 		onViewLive,
 		onSave,
 		saving,
+		isDirty,
+		discardChanges,
 	} = state;
+	const { confirm } = useConfirmationAlert();
 
 	return (
 		<div className="flex flex-col gap-6">
 			<div className="flex flex-wrap items-center justify-between gap-4">
-				<div>
+				<div className="flex items-center gap-3">
 					<h1 className="font-serif text-3xl leading-none tracking-tight">
 						My Page
 					</h1>
+					{isDirty && (
+						<output className="flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-1 font-medium text-amber-700 text-xs dark:text-amber-400">
+							<span className="size-1.5 rounded-full bg-current" />
+							Unsaved changes
+						</output>
+					)}
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
 					<span className="rounded-full border border-border bg-muted px-3 py-1.5 text-foreground/70 text-sm">
@@ -63,8 +74,33 @@ export function MyPageShell({
 						<ExternalLinkIcon className="size-3.5" />
 						View live
 					</Button>
-					<Button size="sm" onClick={onSave} loading={saving}>
-						Save
+					{isDirty && (
+						<Button
+							variant="ghost"
+							size="sm"
+							disabled={saving}
+							onClick={() =>
+								confirm({
+									title: "Discard changes?",
+									message:
+										"Your page goes back to its last saved version.",
+									confirmLabel: "Discard",
+									destructive: true,
+									onConfirm: discardChanges,
+								})
+							}
+						>
+							<Undo2Icon className="size-3.5" />
+							Discard
+						</Button>
+					)}
+					<Button
+						size="sm"
+						onClick={onSave}
+						loading={saving}
+						disabled={!isDirty || saving}
+					>
+						{isDirty ? "Save changes" : "Saved"}
 					</Button>
 				</div>
 			</div>
@@ -75,7 +111,7 @@ export function MyPageShell({
 					Loading your page…
 				</div>
 			) : (
-				<div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_460px]">
+				<div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_460px]">
 					<div className="flex justify-center">
 						<div className="flex w-full max-w-xl flex-col gap-3">
 							{children}

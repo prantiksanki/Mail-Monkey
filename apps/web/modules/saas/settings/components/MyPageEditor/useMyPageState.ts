@@ -2,18 +2,54 @@
 
 import { getBaseUrl } from "@repo/utils/lib/base-url";
 import { useSession } from "@saas/auth/hooks/use-session";
+import { useConfirmationAlert } from "@saas/shared/components/ConfirmationAlertProvider";
 import { orpc } from "@shared/lib/orpc-query-utils";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
 	type Block,
 	type DayWindow,
+	DEFAULT_DESIGN,
 	type DesignData,
 	HEX_COLOR,
 	type LinkRow,
 } from "./types";
+
+/** Everything under this path shares one editor state (see MyPageStateProvider). */
+export const MY_PAGE_BASE_PATH = "/app/settings/my-page";
+
+interface SavedState {
+	blocks: Block[];
+	design: DesignData;
+}
+
+/**
+ * Comparable form of the editable state — used for "unsaved changes".
+ * Days switched off are dropped so on → off counts as unchanged.
+ */
+function snapshotOf(blocks: Block[], design: DesignData): string {
+	return JSON.stringify({
+		blocks: blocks.map((block) =>
+			block.type === "booking"
+				? {
+						...block,
+						data: {
+							...block.data,
+							days: Object.fromEntries(
+								Object.entries(block.data.days).filter(
+									([, window]) => Boolean(window),
+								),
+							),
+						},
+					}
+				: block,
+		),
+		design,
+	});
+}
 
 function emptyBlocks(displayName: string, username: string): Block[] {
 	return [
@@ -32,19 +68,6 @@ function emptyBlocks(displayName: string, username: string): Block[] {
 		},
 	];
 }
-
-const emptyDesign: DesignData = {
-	headerLayout: "STANDARD",
-	buttonStyle: "fill",
-	accentColor: "#6E3BFF",
-	backgroundColor: "#FFFFFF",
-	textColor: "#111111",
-	font: "inter",
-	wallpaperStyle: "fill",
-	patternType: "noise",
-	backgroundType: "sunset",
-	wallpaperOpacity: 1,
-};
 
 function getBlock<T extends Block["type"]>(
 	blocks: Block[],
@@ -77,9 +100,12 @@ export function useMyPageState() {
 	const [blocks, setBlocks] = useState<Block[]>(() =>
 		emptyBlocks(user?.name ?? "", username),
 	);
-	const [design, setDesign] = useState<DesignData>(emptyDesign);
+	const [design, setDesign] = useState<DesignData>(DEFAULT_DESIGN);
+	const [saved, setSaved] = useState<SavedState | null>(null);
 	const [copied, setCopied] = useState(false);
 	const [loaded, setLoaded] = useState(false);
+	const router = useRouter();
+	const { confirm } = useConfirmationAlert();
 
 	useEffect(() => {
 		if (!profileQuery.data || loaded) {
@@ -108,7 +134,7 @@ export function useMyPageState() {
 			featured: link.featured ?? false,
 		}));
 
-		setBlocks([
+		const loadedBlocks: Block[] = [
 			{
 				id: "profile",
 				type: "profile",
@@ -131,13 +157,15 @@ export function useMyPageState() {
 				enabled: data.bookingEnabled,
 				data: { days, note: "" },
 			},
-		]);
-		setDesign({
+		];
+		const loadedDesign: DesignData = {
 			headerLayout: data.layout,
 			buttonStyle: data.design.buttonStyle ?? "fill",
 			accentColor: data.accentColor,
-			backgroundColor: data.design.backgroundColor ?? "#FFFFFF",
-			textColor: data.design.textColor ?? "#111111",
+			// Unset colours stay automatic (as the public page renders them)
+			// instead of being pinned to white/black on the next save.
+			backgroundColor: data.design.backgroundColor ?? null,
+			textColor: data.design.textColor ?? null,
 			font: (data.design.font as DesignData["font"]) ?? "inter",
 			wallpaperStyle:
 				(data.design.wallpaperStyle as DesignData["wallpaperStyle"]) ??
@@ -149,7 +177,10 @@ export function useMyPageState() {
 				(data.design.backgroundType as DesignData["backgroundType"]) ??
 				"sunset",
 			wallpaperOpacity: data.design.wallpaperOpacity ?? 1,
-		});
+		};
+		setBlocks(loadedBlocks);
+		setDesign(loadedDesign);
+		setSaved({ blocks: loadedBlocks, design: loadedDesign });
 		setLoaded(true);
 	}, [profileQuery.data, loaded, user?.name, user?.image, username]);
 
@@ -183,7 +214,27 @@ export function useMyPageState() {
 		orpc.creatorProfiles.updateBranding.mutationOptions(),
 	);
 
-	const onSave = async () => {
+	const isDirty = useMemo(
+		() =>
+			saved !== null &&
+			snapshotOf(blocks, design) !==
+				snapshotOf(saved.blocks, saved.design),
+		[blocks, design, saved],
+	);
+
+	/** Back to the last saved version (nothing is sent to the server). */
+	const discardChanges = useCallback(() => {
+		if (!saved) {
+			return;
+		}
+		setBlocks(saved.blocks);
+		setDesign(saved.design);
+	}, [saved]);
+
+	/** Default design in the editor; it's only stored when the creator saves. */
+	const resetDesign = () => setDesign(DEFAULT_DESIGN);
+
+	const onSave = async (): Promise<boolean> => {
 		const profileBlock = getBlock(blocks, "profile");
 		const linksBlock = getBlock(blocks, "links");
 		const bookingBlock = getBlock(blocks, "booking");
@@ -220,6 +271,25 @@ export function useMyPageState() {
 				endTime: window.endTime,
 			}));
 
+		const invalidColor = [
+			design.accentColor,
+			design.backgroundColor,
+			design.textColor,
+		].find((color) => color !== null && !HEX_COLOR.test(color));
+		if (invalidColor !== undefined) {
+			toast.error(
+				`"${invalidColor}" isn't a valid colour — use #RRGGBB.`,
+			);
+			return false;
+		}
+		const badDay = availability.find(
+			(window) => window.startTime >= window.endTime,
+		);
+		if (badDay) {
+			toast.error("Each booking day must end after it starts.");
+			return false;
+		}
+
 		try {
 			await Promise.all([
 				updateProfileMutation.mutateAsync({
@@ -234,18 +304,13 @@ export function useMyPageState() {
 					availability,
 				}),
 				updateBrandingMutation.mutateAsync({
-					accentColor: HEX_COLOR.test(design.accentColor)
-						? design.accentColor
-						: "#6E3BFF",
+					accentColor: design.accentColor,
 					layout: design.headerLayout,
 					design: {
 						buttonStyle: design.buttonStyle,
-						backgroundColor: HEX_COLOR.test(design.backgroundColor)
-							? design.backgroundColor
-							: "#FFFFFF",
-						textColor: HEX_COLOR.test(design.textColor)
-							? design.textColor
-							: "#111111",
+						// Omitted = automatic on the public page.
+						backgroundColor: design.backgroundColor ?? undefined,
+						textColor: design.textColor ?? undefined,
 						font: design.font,
 						wallpaperStyle:
 							design.wallpaperStyle === "image"
@@ -257,16 +322,79 @@ export function useMyPageState() {
 					},
 				}),
 			]);
+			setSaved({ blocks, design });
 			toast.success("My Page saved");
 			profileQuery.refetch();
+			return true;
 		} catch (error) {
 			toast.error(
 				error instanceof Error
 					? `Couldn't save My Page: ${error.message}`
 					: "Couldn't save My Page",
 			);
+			return false;
 		}
 	};
+
+	// Closing/reloading the tab with unsaved edits: the browser's own prompt.
+	useEffect(() => {
+		if (!isDirty) {
+			return;
+		}
+		const onBeforeUnload = (event: BeforeUnloadEvent) => {
+			event.preventDefault();
+		};
+		window.addEventListener("beforeunload", onBeforeUnload);
+		return () => window.removeEventListener("beforeunload", onBeforeUnload);
+	}, [isDirty]);
+
+	// In-app links out of My Page (sidebar, nav…): ask before dropping edits.
+	// Links between the My Page tabs keep the shared state, so they pass.
+	useEffect(() => {
+		if (!isDirty) {
+			return;
+		}
+		const onClick = (event: MouseEvent) => {
+			if (
+				event.defaultPrevented ||
+				event.button !== 0 ||
+				event.metaKey ||
+				event.ctrlKey ||
+				event.shiftKey ||
+				event.altKey
+			) {
+				return;
+			}
+			const anchor = (event.target as Element | null)?.closest?.("a");
+			if (!anchor?.href || anchor.target === "_blank") {
+				return;
+			}
+			const url = new URL(anchor.href, window.location.href);
+			if (
+				url.origin !== window.location.origin ||
+				url.pathname.startsWith(MY_PAGE_BASE_PATH)
+			) {
+				return;
+			}
+			event.preventDefault();
+			event.stopPropagation();
+			const href = `${url.pathname}${url.search}${url.hash}`;
+			confirm({
+				title: "Leave without saving?",
+				message:
+					"You have unsaved changes to My Page. They'll be lost if you leave now.",
+				confirmLabel: "Discard and leave",
+				cancelLabel: "Keep editing",
+				destructive: true,
+				onConfirm: () => {
+					discardChanges();
+					router.push(href);
+				},
+			});
+		};
+		document.addEventListener("click", onClick, true);
+		return () => document.removeEventListener("click", onClick, true);
+	}, [isDirty, confirm, discardChanges, router]);
 
 	const saving =
 		updateProfileMutation.isPending ||
@@ -288,6 +416,9 @@ export function useMyPageState() {
 		onViewLive,
 		onSave,
 		saving,
+		isDirty,
+		discardChanges,
+		resetDesign,
 		reloadSession,
 	};
 }
