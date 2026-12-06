@@ -3,8 +3,8 @@ import { isOrganizationAdmin } from "@repo/auth/lib/helper";
 import { config as paymentsConfig } from "@repo/payments/config";
 import { getActiveOrganization, getSession } from "@saas/auth/lib/server";
 import { OrganizationLogo } from "@saas/organizations/components/OrganizationLogo";
+import { SettingsHeader } from "@saas/settings/components/SettingsHeader";
 import { SettingsMenu } from "@saas/settings/components/SettingsMenu";
-import { PageHeader } from "@saas/shared/components/PageHeader";
 import {
 	CreditCardIcon,
 	Settings2Icon,
@@ -89,7 +89,7 @@ export default async function SettingsLayout({
 
 	return (
 		<>
-			<PageHeader
+			<SettingsHeader
 				title={t("organizations.settings.title")}
 				subtitle={t("organizations.settings.subtitle")}
 			/>

@@ -1,13 +1,15 @@
 "use client";
 
 import { config as authConfig } from "@repo/auth/config";
-import { Logo } from "@repo/ui";
-import { Button } from "@repo/ui/components/button";
+import { SocialButton } from "@repo/ui/components/social-button";
 import { OrganizationInvitationAlert } from "@saas/organizations/components/OrganizationInvitationAlert";
-import { FloatingPaths } from "@saas/shared/components/FloatingPaths";
+import {
+	AUTH_SOCIAL,
+	AUTH_TITLE,
+	AuthShell,
+} from "@saas/shared/components/AuthShell";
 import { getSafeRedirectPath } from "@shared/lib/safe-redirect";
-import { ChevronLeftIcon } from "lucide-react";
-import Link from "next/link";
+import { MailIcon } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
@@ -34,109 +36,84 @@ export function SignupForm() {
 
 	useEffect(() => {
 		if (sessionLoaded && user) {
-			router.replace(redirectPath);
+			// API routes (e.g. the single-sign-on hop) need a real page load;
+			// the client router would try to fetch them as a page.
+			if (redirectPath.startsWith("/api/")) {
+				window.location.assign(redirectPath);
+			} else {
+				router.replace(redirectPath);
+			}
 		}
 	}, [user, sessionLoaded]);
 
 	return (
-		<main className="relative md:h-screen md:overflow-hidden lg:grid lg:grid-cols-2">
-			{/* Left decorative panel */}
-			<div className="bg-muted/60 relative hidden h-full flex-col border-r p-10 lg:flex">
-				<div className="from-background absolute inset-0 z-10 bg-gradient-to-t to-transparent" />
-				<div className="z-10 flex items-center gap-2">
-					<Link href="/" className="flex items-center gap-2">
-						<Logo className="h-12" />
-					</Link>
-				</div>
-				<div className="z-10 flex-1" />
-				<div className="absolute inset-0">
-					<FloatingPaths position={1} />
-					<FloatingPaths position={-1} />
-				</div>
-			</div>
-
-			{/* Right auth panel */}
-			<div className="relative flex min-h-screen flex-col justify-center p-4">
-				<div
-					aria-hidden
-					className="absolute inset-0 -z-10 bg-background"
-				/>
-
-				<Button
-					variant="neoPrimary"
-					size="sm"
-					className="absolute top-10 left-5 bg-[#0663DA] text-white shadow-[4px_4px_0px_0px_#00388F] hover:bg-[#0663DA]/90 hover:shadow-[2px_2px_0px_0px_#00388F]"
-					asChild
-				>
-					<Link href="/">
-						<ChevronLeftIcon className="size-4 me-2" />
-						Home
-					</Link>
-				</Button>
-
-				<div className="mx-auto w-full max-w-sm space-y-4">
-					<div className="flex items-center gap-2 lg:hidden">
-						<Logo className="h-10" />
-					</div>
-
-					<div className="flex flex-col space-y-1">
-						<h1 className="text-2xl font-bold tracking-wide">
-							{t.rich("auth.signup.title", {
-								accent: (chunks) => (
-									<em className="italic">{chunks}</em>
-								),
-							})}
-						</h1>
-						<p className="text-muted-foreground text-base">
-							{t("auth.signup.message")}
-						</p>
-					</div>
-
-					{invitationId && (
-						<OrganizationInvitationAlert className="mb-6" />
-					)}
-
-					<div className="space-y-2">
-						{authConfig.enableSignup &&
-							authConfig.enableSocialLogin &&
-							Object.keys(oAuthProviders).map((providerId) => (
-								<SocialSigninButton
-									key={providerId}
-									provider={providerId as OAuthProvider}
-									intent="signup"
-								/>
-							))}
-					</div>
-
-					<p className="text-muted-foreground text-sm text-center">
-						{t("auth.signup.alreadyHaveAccount")}{" "}
-						<Link
-							href="/auth/login"
-							className="font-medium underline underline-offset-4 hover:text-foreground/70"
-						>
-							{t("auth.signup.signIn")}
-						</Link>
-					</p>
-
-					<p className="text-muted-foreground text-xs">
-						By clicking continue, you agree to our{" "}
-						<a
-							href="/legal/terms"
-							className="hover:text-foreground/70 underline underline-offset-4"
-						>
-							Terms of Service
-						</a>{" "}
-						and{" "}
-						<a
-							href="/legal/privacy-policy"
-							className="hover:text-foreground/70 underline underline-offset-4"
-						>
-							Privacy Policy
-						</a>
-						.
+		<AuthShell>
+			<div className="space-y-6">
+				<div className="space-y-3">
+					<h1 className={AUTH_TITLE}>
+						{t.rich("auth.signup.title", {
+							accent: (chunks) => (
+								<em className="text-[#6a14c4] italic">
+									{chunks}
+								</em>
+							),
+						})}
+					</h1>
+					<p className="text-[17px] text-muted-foreground leading-relaxed">
+						{t("auth.signup.message")}
 					</p>
 				</div>
+
+				{invitationId && (
+					<OrganizationInvitationAlert className="mb-6" />
+				)}
+
+				<div className="space-y-3">
+					{authConfig.enableSignup &&
+						authConfig.enableSocialLogin &&
+						Object.keys(oAuthProviders).map((providerId) => (
+							<SocialSigninButton
+								key={providerId}
+								provider={providerId as OAuthProvider}
+								intent="signup"
+							/>
+						))}
+
+					<SocialButton
+						brand="custom"
+						config={{
+							label: "custom email",
+							icon: (
+								<MailIcon className="size-5 text-[#6a14c4]" />
+							),
+						}}
+						appearance="white"
+						fullWidth
+						href="/auth/connect-mailbox"
+						className={AUTH_SOCIAL}
+					>
+						Connect with custom email
+					</SocialButton>
+				</div>
+
+				<p className="text-muted-foreground text-xs">
+					By clicking continue, you agree to our{" "}
+					<a
+						href="/legal/terms"
+						className="underline underline-offset-4 hover:text-foreground/70"
+					>
+						Terms of Service
+					</a>{" "}
+					and{" "}
+					<a
+						href="/legal/privacy-policy"
+						className="underline underline-offset-4 hover:text-foreground/70"
+					>
+						Privacy Policy
+					</a>
+					.
+				</p>
 			</div>
-		</main>
+		</AuthShell>
 	);
 }

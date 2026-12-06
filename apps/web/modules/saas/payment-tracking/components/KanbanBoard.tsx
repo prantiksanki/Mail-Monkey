@@ -15,7 +15,9 @@ import {
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { cn } from "@repo/ui";
+import { AsciiHeader } from "@repo/ui/components/ascii-header";
 import { Input } from "@repo/ui/components/input";
+import { KanbanColumnHeader } from "@repo/ui/components/kanban-board";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useMailboxesQuery } from "@saas/mailboxes/lib/api";
 import {
@@ -32,6 +34,7 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "./EmptyState";
 import { PaymentCard } from "./PaymentCard";
 import { PaymentDetailDialog } from "./PaymentDetailDialog";
+import { CARD_TONES, totalsByCurrency } from "./payment-style";
 
 const COLUMNS: { status: PaymentKanbanStatus; label: string }[] = [
 	{ status: "UPCOMING", label: "Upcoming" },
@@ -44,44 +47,31 @@ function Column({
 	status,
 	label,
 	cards,
+	tones,
 	onOpen,
-	index,
+	onMove,
 }: {
 	status: PaymentKanbanStatus;
 	label: string;
 	cards: PaymentCardListItem[];
+	tones: Map<string, string>;
 	onOpen: (id: string) => void;
-	index: number;
+	onMove: (id: string, status: PaymentKanbanStatus) => void;
 }) {
 	const { setNodeRef, isOver } = useDroppable({ id: status });
 
-	// Vertical divider between columns, matching the original board's rule
-	// lines — skipped on the first column of each visual row (col 1 of the
-	// 2-col wrap, and col 1/3 of the 4-col row on xl+ screens).
-	const isRowStart = index % 2 === 0;
-	const isXlRowStart = index % 4 === 0;
-
 	return (
-		<div
-			className={cn(
-				"flex min-h-0 min-w-0 flex-col border-border",
-				isRowStart ? "border-l-0 pl-0" : "border-l pl-4",
-				isXlRowStart ? "xl:border-l-0 xl:pl-0" : "xl:border-l xl:pl-4",
-			)}
-		>
-			<div className="mb-2 flex items-center gap-2 px-1">
-				<h2 className="text-sm font-semibold text-foreground">
-					{label}
-				</h2>
-				<span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-					{cards.length}
-				</span>
-			</div>
+		<div className="flex min-w-[280px] flex-1 flex-col">
+			<KanbanColumnHeader
+				title={label}
+				count={cards.length}
+				aside={totalsByCurrency(cards).join(" · ")}
+			/>
 			<div
 				ref={setNodeRef}
 				className={cn(
-					"flex-1 space-y-2 rounded-lg border border-border bg-muted/20 p-2 transition-colors",
-					isOver && "bg-muted/50 border-primary/40",
+					"flex min-h-[140px] flex-1 flex-col gap-4 rounded-2xl p-1 transition-colors",
+					isOver && "bg-primary-soft/70",
 				)}
 			>
 				<SortableContext
@@ -89,15 +79,17 @@ function Column({
 					strategy={verticalListSortingStrategy}
 				>
 					{cards.length === 0 ? (
-						<div className="rounded-md border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-							No cards
+						<div className="flex h-24 items-center justify-center rounded-2xl border-2 border-border border-dashed text-muted-foreground text-sm">
+							Drop cards here
 						</div>
 					) : (
 						cards.map((card) => (
 							<PaymentCard
 								key={card.id}
 								card={card}
+								tone={tones.get(card.id)}
 								onOpen={onOpen}
+								onMove={(next) => onMove(card.id, next)}
 							/>
 						))
 					)}
@@ -111,10 +103,10 @@ function BoardSkeleton() {
 	return (
 		<div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
 			{COLUMNS.map((col) => (
-				<div key={col.status} className="space-y-2">
-					<Skeleton className="h-5 w-24" />
-					<Skeleton className="h-24 w-full" />
-					<Skeleton className="h-24 w-full" />
+				<div key={col.status} className="space-y-3">
+					<Skeleton className="h-28 w-full rounded-2xl" />
+					<Skeleton className="h-36 w-full rounded-2xl" />
+					<Skeleton className="h-36 w-full rounded-2xl" />
 				</div>
 			))}
 		</div>
@@ -163,6 +155,17 @@ export function KanbanBoard() {
 		return grouped;
 	}, [data?.cards]);
 
+	// Assigned in id order, so a card keeps its colour when it changes column.
+	const tones = useMemo(() => {
+		const ids = (data?.cards ?? []).map((card) => card.id).sort();
+		return new Map(
+			ids.map((id, index) => [
+				id,
+				CARD_TONES[index % CARD_TONES.length] as string,
+			]),
+		);
+	}, [data?.cards]);
+
 	const hasAnyCards = (data?.cards.length ?? 0) > 0;
 	const activeCard = data?.cards.find((c) => c.id === activeCardId);
 
@@ -201,71 +204,67 @@ export function KanbanBoard() {
 	};
 
 	return (
-		<div className="flex h-full flex-col gap-4 p-6">
-			<div>
-				<h1 className="font-serif text-2xl font-normal tracking-tight">
-					Payments
-				</h1>
-				<p className="text-sm text-muted-foreground">
-					Bills, invoices, and payment emails across all your
-					connected accounts.
-				</p>
+		<div className="relative isolate -mx-4 -my-6 flex h-[calc(100vh-3.5rem)] flex-col gap-4 overflow-y-auto p-4 md:-m-8 md:h-screen md:p-6">
+			<AsciiHeader />
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<div className="flex items-center gap-3">
+					<div>
+						<h1 className="font-semibold text-2xl tracking-[-0.02em]">
+							Payments
+						</h1>
+						<p className="text-muted-foreground text-sm">
+							Bills, invoices, and payment emails across all your
+							connected accounts.
+						</p>
+					</div>
+				</div>
+				<div className="flex flex-wrap items-center gap-2">
+					<Input
+						placeholder="Search merchant or subject…"
+						value={search}
+						onChange={(e) => setSearch(e.target.value)}
+						className="h-10 w-64 rounded-xl"
+					/>
+					<select
+						aria-label="Mailbox"
+						value={mailboxId ?? ""}
+						onChange={(e) =>
+							setMailboxId(e.target.value || undefined)
+						}
+						className="h-10 rounded-xl border border-border bg-background px-3 text-sm"
+					>
+						<option value="">All mailboxes</option>
+						{mailboxes.map((mailbox) => (
+							<option key={mailbox.id} value={mailbox.id}>
+								{mailbox.provider === "GOOGLE"
+									? "Gmail"
+									: "Outlook"}{" "}
+								· {mailbox.email}
+							</option>
+						))}
+					</select>
+				</div>
 			</div>
 
-			<div className="flex flex-wrap items-center gap-2">
-				<Input
-					placeholder="Search merchant or subject…"
-					value={search}
-					onChange={(e) => setSearch(e.target.value)}
-					className="max-w-xs"
-				/>
-				<select
-					value={mailboxId ?? ""}
-					onChange={(e) => setMailboxId(e.target.value || undefined)}
-					className="h-9 rounded-md border border-border bg-background px-3 text-sm"
-				>
-					<option value="">All mailboxes</option>
-					{mailboxes.map((mailbox) => (
-						<option key={mailbox.id} value={mailbox.id}>
-							{mailbox.provider === "GOOGLE"
-								? "Gmail"
-								: "Outlook"}{" "}
-							· {mailbox.email}
-						</option>
-					))}
-				</select>
-			</div>
-
-			<div className="flex flex-wrap items-center gap-2">
-				<button
-					type="button"
-					onClick={() => setPaymentType(undefined)}
-					className={cn(
-						"rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-						paymentType === undefined
-							? "border-primary bg-primary/10 text-primary-deep"
-							: "border-border bg-card text-foreground hover:bg-muted",
-					)}
-				>
-					All
-				</button>
-				{PAYMENT_TYPES.map((type) => (
+			<div className="flex shrink-0 gap-1 overflow-x-auto overflow-y-hidden border-border border-b">
+				{[undefined, ...PAYMENT_TYPES].map((type) => (
 					<button
-						key={type}
+						key={type ?? "all"}
 						type="button"
+						aria-pressed={paymentType === type}
 						onClick={() =>
 							setPaymentType((current) =>
 								current === type ? undefined : type,
 							)
 						}
 						className={cn(
-							"rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+							"-mb-px shrink-0 border-b-2 px-4 py-2.5 font-medium text-sm transition-colors",
 							paymentType === type
-								? "border-primary bg-primary/10 text-primary-deep"
-								: "border-border bg-card text-foreground hover:bg-muted",
+								? "border-primary text-primary"
+								: "border-transparent text-muted-foreground hover:text-foreground",
 						)}
 					>
-						{PAYMENT_TYPE_LABELS[type]}
+						{type ? PAYMENT_TYPE_LABELS[type] : "All"}
 					</button>
 				))}
 			</div>
@@ -281,15 +280,21 @@ export function KanbanBoard() {
 					onDragEnd={handleDragEnd}
 					onDragCancel={() => setActiveCardId(null)}
 				>
-					<div className="grid flex-1 grid-cols-2 gap-4 overflow-y-auto xl:grid-cols-4">
-						{COLUMNS.map((col, index) => (
+					<div className="-mx-4 flex flex-1 items-start gap-6 overflow-x-auto bg-muted/40 px-4 py-5 md:-mx-6 md:px-6">
+						{COLUMNS.map((col) => (
 							<Column
 								key={col.status}
 								status={col.status}
 								label={col.label}
 								cards={cardsByColumn[col.status]}
+								tones={tones}
 								onOpen={setOpenCardId}
-								index={index}
+								onMove={(id, kanbanStatus) =>
+									updateStatusMutation.mutate({
+										id,
+										kanbanStatus,
+									})
+								}
 							/>
 						))}
 					</div>
@@ -297,6 +302,7 @@ export function KanbanBoard() {
 						{activeCard ? (
 							<PaymentCard
 								card={activeCard}
+								tone={tones.get(activeCard.id)}
 								onOpen={() => {}}
 								overlay
 							/>

@@ -32,9 +32,9 @@ export function ThinkRotator() {
 	const word = WORDS[index];
 
 	return (
-		<span className="block font-[family-name:var(--font-bricolage)] text-[clamp(40px,8vw,56px)] font-extrabold tracking-[-0.02em] lg:text-[72px]">
+		<span className="block">
 			Think{" "}
-			<span className="relative inline-flex overflow-hidden pr-[0.08em] align-bottom">
+			<span className="relative flex w-fit overflow-hidden pr-[0.08em] align-bottom @lg:inline-flex">
 				<AnimatePresence mode="popLayout" initial={false}>
 					<motion.span
 						key={word}

@@ -1,12 +1,15 @@
 import {
 	ArchiveIcon,
 	BellRingIcon,
+	BotIcon,
 	BrainCircuitIcon,
 	FilterIcon,
 	FingerprintIcon,
 	FolderCheckIcon,
 	GaugeIcon,
+	KeyRoundIcon,
 	LayersIcon,
+	ListChecksIcon,
 	MailCheckIcon,
 	MailXIcon,
 	PlugZapIcon,
@@ -37,6 +40,10 @@ export interface FeatureImage {
 	alt: string;
 }
 
+export interface FeatureDocsCta {
+	label: string;
+}
+
 export interface FeatureDefinition {
 	slug: string;
 	navLabel: string;
@@ -54,6 +61,9 @@ export interface FeatureDefinition {
 	benefitsIntro: string;
 	benefits: FeatureBenefit[];
 	ctaTitle: ReactNode;
+	// Shown under the hero checklist, linking out to the MCP setup guide on
+	// the docs app (config.docsLink) — see FeatureHero.
+	docsCta?: FeatureDocsCta;
 }
 
 export const FEATURES: FeatureDefinition[] = [
@@ -366,6 +376,70 @@ export const FEATURES: FeatureDefinition[] = [
 			</>
 		),
 	},
+	{
+		slug: "ai-agents",
+		navLabel: "AI Agents",
+		metaTitle: "Connect Claude, ChatGPT, and Grok to Your Mailbox",
+		metaDescription:
+			"Mail Monkey MCP lets Claude, ChatGPT, Grok, and any MCP-compatible AI client read and act on your mailbox — with scopes you approve and can revoke anytime.",
+		eyebrow: "AI Agents",
+		title: (
+			<>
+				Your mailbox.
+				<br />
+				Any AI agent.
+			</>
+		),
+		subtitle: "Claude, ChatGPT, Grok — connected, not copy-pasted.",
+		description:
+			"Mail Monkey ships a hosted MCP server so Claude, ChatGPT, Grok, and any other MCP-compatible client can list your mailboxes, search mail, and send on your behalf — scoped to exactly the permissions you grant.",
+		checklist: [
+			"Works with Claude, ChatGPT, Grok, and more",
+			"Grant mail.read and mail.send separately — revoke either anytime",
+		],
+		heroImage: {
+			src: "https://images.unsplash.com/photo-1677442136019-21780ecad995?w=1200&h=1400&fit=crop",
+			alt: "Abstract rendering of an AI agent",
+		},
+		bannerImage: {
+			src: "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?w=2000&h=900&fit=crop",
+			alt: "Robotic hand reaching toward a human hand",
+		},
+		benefitsEyebrow: "How it connects",
+		benefitsTitle: "One mailbox, every AI client you already use.",
+		benefitsIntro:
+			"No more pasting threads into a chat window. Connect once, and your AI client can read and act on your mailbox directly, within limits you set.",
+		benefits: [
+			{
+				title: "Any MCP-compatible client",
+				description:
+					"Claude, ChatGPT, Grok, and any other client that speaks the Model Context Protocol connect the same way — no custom integration needed.",
+			},
+			{
+				title: "Scoped permissions",
+				description:
+					"Grant mail.read for search and list access, mail.send for sending — separately, and only what you approve.",
+			},
+			{
+				title: "OAuth only, never a password",
+				description:
+					"Clients authenticate through your Mail Monkey login and consent screen. Revoke access from your account anytime.",
+			},
+			{
+				title: "Built for real tasks",
+				description:
+					"list_mailboxes, search_emails, and send_email tools let an agent triage, find, and reply to mail — not just read it.",
+			},
+		],
+		ctaTitle: (
+			<>
+				Ready to put an
+				<br />
+				AI agent on your mailbox?
+			</>
+		),
+		docsCta: { label: "How to connect MCP" },
+	},
 ];
 
 export function getFeatureBySlug(slug: string): FeatureDefinition | undefined {
@@ -410,5 +484,11 @@ export const FEATURE_ICONS_BY_SLUG: Record<string, ReactNode[]> = {
 		<UserCogIcon key="rules" className="size-6" strokeWidth={1.75} />,
 		<GaugeIcon key="realtime" className="size-6" strokeWidth={1.75} />,
 		<ShieldCheckIcon key="secure" className="size-6" strokeWidth={1.75} />,
+	],
+	"ai-agents": [
+		<BotIcon key="clients" className="size-6" strokeWidth={1.75} />,
+		<KeyRoundIcon key="scopes" className="size-6" strokeWidth={1.75} />,
+		<ShieldCheckIcon key="oauth" className="size-6" strokeWidth={1.75} />,
+		<ListChecksIcon key="tools" className="size-6" strokeWidth={1.75} />,
 	],
 };

@@ -1,6 +1,8 @@
 "use client";
 
+import { AsciiHeader } from "@repo/ui/components/ascii-header";
 import { Card } from "@repo/ui/components/card";
+import { IntegrationGrid } from "@repo/ui/components/integrations-three";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import {
 	Tabs,
@@ -27,7 +29,6 @@ import {
 	useRulesQuery,
 	useWatchStatusQuery,
 } from "../lib/rules-api";
-import { CustomizedRules } from "./CustomizedRules";
 import { MailboxScopeSwitcher } from "./MailboxScopeSwitcher";
 import { RuleDrawer } from "./RuleDrawer";
 import { RuleFormDialog } from "./RuleFormDialog";
@@ -204,7 +205,8 @@ export function RulesDashboard() {
 	}
 
 	return (
-		<div className="space-y-8">
+		<div className="relative isolate mx-auto max-w-6xl space-y-8">
+			<AsciiHeader />
 			<div className="flex justify-end">
 				<MailboxScopeSwitcher />
 			</div>
@@ -243,35 +245,27 @@ export function RulesDashboard() {
 							</p>
 						</div>
 					) : (
-						<div className="overflow-hidden rounded-2xl border border-border bg-card">
-							<div className="divide-y divide-border">
-								{combinedRules.rules.map(
-									({
-										rule,
-										mailboxId,
-										mailboxEmail,
-										mailboxProvider,
-									}) => (
-										<RuleRow
-											key={`${mailboxId}:${rule.id}`}
-											rule={
-												rule as unknown as RuleRowRule
-											}
-											firesCount={
-												firesMap.get(rule.id) ?? 0
-											}
-											mailboxTag={{
-												email: mailboxEmail,
-												provider: mailboxProvider,
-											}}
-											onOpen={() =>
-												setDrawerRuleId(rule.id)
-											}
-										/>
-									),
-								)}
-							</div>
-						</div>
+						<IntegrationGrid>
+							{combinedRules.rules.map(
+								({
+									rule,
+									mailboxId,
+									mailboxEmail,
+									mailboxProvider,
+								}) => (
+									<RuleRow
+										key={`${mailboxId}:${rule.id}`}
+										rule={rule as unknown as RuleRowRule}
+										firesCount={firesMap.get(rule.id) ?? 0}
+										mailboxTag={{
+											email: mailboxEmail,
+											provider: mailboxProvider,
+										}}
+										onOpen={() => setDrawerRuleId(rule.id)}
+									/>
+								),
+							)}
+						</IntegrationGrid>
 					)}
 				</div>
 			) : (
@@ -279,9 +273,6 @@ export function RulesDashboard() {
 					<TabsList variant="pill" className="mb-6">
 						<TabsTrigger variant="pill" value="discover">
 							Discover
-						</TabsTrigger>
-						<TabsTrigger variant="pill" value="customized">
-							Customized Rules
 						</TabsTrigger>
 						<TabsTrigger variant="pill" value="my-rules">
 							My Rules
@@ -297,14 +288,8 @@ export function RulesDashboard() {
 					<TabsContent value="discover">
 						<RulesLibrary
 							mailboxId={selectedMailboxId as string}
+							existingRules={rules}
 							onEditSuggestion={handleEditSuggestion}
-						/>
-					</TabsContent>
-
-					{/* ── Customized Rules tab ─────────────────────────────── */}
-					<TabsContent value="customized">
-						<CustomizedRules
-							mailboxId={selectedMailboxId as string}
 						/>
 					</TabsContent>
 
@@ -325,62 +310,58 @@ export function RulesDashboard() {
 								{/* Active rules */}
 								{activeCount > 0 && (
 									<div>
-										<p className="mb-2 font-mono text-foreground text-xs uppercase tracking-wider">
+										<p className="mb-3 font-medium text-muted-foreground text-sm">
 											Active · {activeCount}
 										</p>
-										<div className="overflow-hidden rounded-2xl border border-border bg-card">
-											<div className="divide-y divide-border">
-												{rules
-													.filter((r) => r.enabled)
-													.map((rule) => (
-														<RuleRow
-															key={rule.id}
-															rule={rule}
-															firesCount={
-																firesMap.get(
-																	rule.id,
-																) ?? 0
-															}
-															onOpen={() =>
-																setDrawerRuleId(
-																	rule.id,
-																)
-															}
-														/>
-													))}
-											</div>
-										</div>
+										<IntegrationGrid>
+											{rules
+												.filter((r) => r.enabled)
+												.map((rule) => (
+													<RuleRow
+														key={rule.id}
+														rule={rule}
+														firesCount={
+															firesMap.get(
+																rule.id,
+															) ?? 0
+														}
+														onOpen={() =>
+															setDrawerRuleId(
+																rule.id,
+															)
+														}
+													/>
+												))}
+										</IntegrationGrid>
 									</div>
 								)}
 
 								{/* Paused rules */}
 								{pausedCount > 0 && (
 									<div>
-										<p className="mb-2 font-mono text-foreground text-xs uppercase tracking-wider">
+										<p className="mb-3 font-medium text-muted-foreground text-sm">
 											Paused · {pausedCount}
 										</p>
-										<div className="overflow-hidden rounded-2xl border border-border bg-card">
-											<div className="divide-y divide-border">
-												{rules
-													.filter((r) => !r.enabled)
-													.map((rule) => (
-														<RuleRow
-															key={rule.id}
-															rule={rule}
-															firesCount={
-																firesMap.get(
-																	rule.id,
-																) ?? 0
-															}
-															onOpen={() =>
-																setDrawerRuleId(
-																	rule.id,
-																)
-															}
-														/>
-													))}
-											</div>
-										</div>
+										<IntegrationGrid>
+											{rules
+												.filter((r) => !r.enabled)
+												.map((rule) => (
+													<RuleRow
+														key={rule.id}
+														rule={rule}
+														firesCount={
+															firesMap.get(
+																rule.id,
+															) ?? 0
+														}
+														onOpen={() =>
+															setDrawerRuleId(
+																rule.id,
+															)
+														}
+													/>
+												))}
+										</IntegrationGrid>
 									</div>
 								)}
 							</div>

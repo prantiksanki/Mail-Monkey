@@ -1,11 +1,16 @@
 "use client";
 
-import { Dialog, DialogContent, DialogTitle } from "@repo/ui/components/dialog";
+import { WaveformCapsule } from "@marketing/home/components/WaveformCapsule";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogTitle,
+} from "@repo/ui/components/dialog";
 import {
 	formatElapsed,
 	useVoiceRecording,
 } from "@shared/hooks/use-voice-recording";
-import { Loader2Icon, MicIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 interface VoiceListeningOverlayProps {
@@ -16,9 +21,9 @@ interface VoiceListeningOverlayProps {
 }
 
 /**
- * Full-screen, centered "Listening…" overlay for voice input, modeled after
- * Google/YouTube's voice search UI. Recording starts as soon as the dialog
- * opens and stops when the user taps the mic again or closes the dialog.
+ * Centered "Listening…" overlay for voice input, using
+ * the home page's voice ball. Recording starts as soon as the dialog opens
+ * and stops when the user taps the ball or closes the dialog.
  */
 export function VoiceListeningOverlay({
 	open,
@@ -59,37 +64,34 @@ export function VoiceListeningOverlay({
 
 	return (
 		<Dialog open={open} onOpenChange={handleOpenChange}>
-			<DialogContent className="flex max-w-sm flex-col items-center gap-6 border-none bg-background/95 py-10 text-center shadow-2xl backdrop-blur-xl">
-				<DialogTitle className="sr-only">Voice input</DialogTitle>
-
-				<p className="text-sm font-medium text-muted-foreground">
+			<DialogContent className="flex max-w-sm flex-col items-center gap-6 rounded-[32px] border-border/70 bg-card py-10 text-center shadow-2xl">
+				<DialogTitle className="font-semibold text-lg">
 					{recordingState === "transcribing"
 						? "Transcribing…"
-						: "Listening…"}
-				</p>
+						: recordingState === "recording"
+							? "Listening…"
+							: "Voice input"}
+				</DialogTitle>
+				<DialogDescription className="-mt-4 text-muted-foreground text-sm">
+					Say what you want to ask about your inbox.
+				</DialogDescription>
 
-				<button
-					type="button"
-					onClick={stopRecording}
-					disabled={recordingState !== "recording"}
-					aria-label="Stop recording"
-					className="group relative flex size-20 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition-transform disabled:cursor-default"
-				>
-					{recordingState === "recording" && (
-						<span className="absolute inset-0 -z-10 animate-ping rounded-full bg-primary/40" />
-					)}
-					{recordingState === "transcribing" ? (
-						<Loader2Icon className="size-8 animate-spin" />
-					) : (
-						<MicIcon className="size-8" />
-					)}
-				</button>
-
-				<span className="text-xs text-muted-foreground">
-					{recordingState === "recording"
-						? formatElapsed(elapsedSeconds)
-						: "Tap the mic to stop"}
-				</span>
+				{/* The same voice ball as on the home page. */}
+				<WaveformCapsule
+					state={
+						recordingState === "recording"
+							? "listening"
+							: recordingState === "transcribing"
+								? "processing"
+								: "idle"
+					}
+					elapsedLabel={formatElapsed(elapsedSeconds)}
+					onToggle={
+						recordingState === "recording"
+							? stopRecording
+							: startRecording
+					}
+				/>
 			</DialogContent>
 		</Dialog>
 	);

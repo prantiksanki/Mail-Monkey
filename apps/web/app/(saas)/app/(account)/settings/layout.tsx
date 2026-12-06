@@ -1,5 +1,5 @@
 import { getSession } from "@saas/auth/lib/server";
-import { PageHeader } from "@saas/shared/components/PageHeader";
+import { SettingsHeader } from "@saas/settings/components/SettingsHeader";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import type { PropsWithChildren } from "react";
@@ -13,7 +13,7 @@ export default async function SettingsLayout({ children }: PropsWithChildren) {
 
 	return (
 		<>
-			<PageHeader
+			<SettingsHeader
 				title={t("settings.account.title")}
 				subtitle={t("settings.account.subtitle")}
 			/>

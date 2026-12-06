@@ -15,6 +15,7 @@ import {
 import { PasswordInput } from "@repo/ui/components/password-input";
 import { useAuthErrorMessages } from "@saas/auth/hooks/errors-messages";
 import { useSession } from "@saas/auth/hooks/use-session";
+import { AUTH_PRIMARY, AUTH_TITLE } from "@saas/shared/components/AuthShell";
 import { useRouter } from "@shared/hooks/router";
 import { AlertTriangleIcon, ArrowLeftIcon, MailboxIcon } from "lucide-react";
 import Link from "next/link";
@@ -70,9 +71,7 @@ export function ResetPasswordForm() {
 
 	return (
 		<>
-			<h1 className="text-balance font-serif font-normal text-4xl leading-[1.05] tracking-tight md:text-5xl">
-				{t("auth.resetPassword.title")}
-			</h1>
+			<h1 className={AUTH_TITLE}>{t("auth.resetPassword.title")}</h1>
 			<p className="mt-3 mb-8 text-foreground/60 text-sm">
 				{t("auth.resetPassword.message")}{" "}
 			</p>
@@ -118,7 +117,10 @@ export function ResetPasswordForm() {
 							)}
 						/>
 
-						<Button loading={form.formState.isSubmitting}>
+						<Button
+							className={AUTH_PRIMARY}
+							loading={form.formState.isSubmitting}
+						>
 							{t("auth.resetPassword.submit")}
 						</Button>
 					</form>

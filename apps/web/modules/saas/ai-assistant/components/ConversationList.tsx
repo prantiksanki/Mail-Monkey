@@ -13,7 +13,6 @@ import {
 	MessageSquarePlusIcon,
 	MoreHorizontalIcon,
 	PencilIcon,
-	SparklesIcon,
 	Trash2Icon,
 } from "lucide-react";
 import { useFormatter, useNow } from "next-intl";
@@ -71,29 +70,19 @@ export function ConversationList({
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			{/* Header */}
-			<div className="shrink-0 border-b border-border px-4 py-4">
-				<div className="flex items-center gap-2">
-					<span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-						<SparklesIcon className="size-4" />
-					</span>
-					<div>
-						<p className="text-sm font-semibold leading-tight">
-							Inbox assistant
-						</p>
-						<p className="text-xs text-muted-foreground">
-							Ask anything about your inbox
-						</p>
-					</div>
-				</div>
-				<Button className="mt-4 w-full gap-2" onClick={onNewChat}>
+			<div className="shrink-0 px-4 pb-2">
+				<button
+					type="button"
+					onClick={onNewChat}
+					className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#2a2c3a] to-[#0e0f17] font-medium text-sm text-white transition-opacity hover:opacity-90"
+				>
 					<MessageSquarePlusIcon className="size-4" />
 					New chat
-				</Button>
+				</button>
 			</div>
 
 			{/* List */}
-			<div className="flex-1 overflow-y-auto p-2">
+			<div className="flex-1 overflow-y-auto px-3 pb-3">
 				{isLoading ? (
 					<div className="space-y-2 p-2">
 						{[0, 1, 2].map((i) => (
@@ -117,7 +106,7 @@ export function ConversationList({
 					<ul className="space-y-1">
 						{conversations.map((c) => (
 							<li key={c.id}>
-								<div className="group flex items-center gap-1 rounded-xl px-1 transition-colors hover:bg-accent">
+								<div className="group flex items-center gap-1 rounded-2xl px-1 transition-colors hover:bg-muted/70">
 									<button
 										type="button"
 										onClick={() => onOpen(c.id)}

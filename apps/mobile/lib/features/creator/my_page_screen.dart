@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/env.dart';
@@ -103,7 +104,7 @@ class _EditorState extends ConsumerState<_Editor> {
     super.dispose();
   }
 
-  String get _pageUrl => '${Env.apiBaseUrl}/u/${_username.text.trim()}';
+  String get _pageUrl => '${Env.apiBaseUrl}/u/${_username.text.trim().toLowerCase()}';
 
   Future<void> _saveUsername() async {
     final next = _username.text.trim();
@@ -138,16 +139,16 @@ class _EditorState extends ConsumerState<_Editor> {
     return RegExp('^https?://', caseSensitive: false).hasMatch(t) ? t : 'https://$t';
   }
 
-  Future<void> _save() async {
+  Future<bool> _save() async {
     if (!_hex.hasMatch(_accent.text.trim())) {
       showMessage(context, 'Use a hex color like #6E3BFF', error: true);
-      return;
+      return false;
     }
     for (final key in ['backgroundColor', 'textColor']) {
       final v = _design[key];
       if (v is String && v.isNotEmpty && !_hex.hasMatch(v)) {
         showMessage(context, 'Use hex colors like #FFFFFF', error: true);
-        return;
+        return false;
       }
     }
     // Skip rows with no label or (for URL links) no URL, like the web.
@@ -177,11 +178,41 @@ class _EditorState extends ConsumerState<_Editor> {
       ]);
       ref.invalidate(creatorProfileProvider);
       if (mounted) showMessage(context, 'My Page saved');
+      return true;
     } on Exception catch (e) {
       if (mounted) showMessage(context, "Couldn't save My Page: ${errorMessage(e)}", error: true);
+      return false;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// Shares the public page link through the native share sheet. The page must
+  /// be published and saved for the link to show anything on the web, so this
+  /// publishes + saves first (asking if it was unpublished).
+  Future<void> _share() async {
+    if (_username.text.trim().isEmpty) {
+      showMessage(context, 'Set a username first', error: true);
+      return;
+    }
+    if (!_enabled) {
+      final publish = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Publish your page?'),
+          content: const Text('Your page is unpublished, so the link would show nothing. Publish it to share the link.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Publish & share')),
+          ],
+        ),
+      );
+      if (publish != true || !mounted) return;
+      setState(() => _enabled = true);
+    }
+    // Save first so the web page matches what was designed here.
+    if (!await _save() || !mounted) return;
+    await SharePlus.instance.share(ShareParams(text: _pageUrl, subject: 'My page'));
   }
 
   @override
@@ -194,6 +225,11 @@ class _EditorState extends ConsumerState<_Editor> {
           title: const Text('My Page'),
           actions: [
             if (hasUsername) ...[
+              IconButton(
+                tooltip: 'Share my page',
+                icon: const Icon(Icons.ios_share),
+                onPressed: _share,
+              ),
               IconButton(
                 tooltip: 'Copy link',
                 icon: const Icon(Icons.link),

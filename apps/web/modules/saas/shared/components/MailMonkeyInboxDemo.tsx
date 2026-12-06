@@ -250,7 +250,7 @@ export function MailMonkeyInboxDemo() {
 							fontWeight: 600,
 						}}
 					>
-						Mail Monkey · LIVE
+						MAIL MONKEY · LIVE
 					</span>
 				</div>
 				<div

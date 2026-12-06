@@ -1,5 +1,4 @@
 import { config } from "@repo/auth/config";
-import { getMailboxesByUserId } from "@repo/database";
 import { getSession } from "@saas/auth/lib/server";
 import { OnboardingForm } from "@saas/onboarding/components/OnboardingForm";
 import { redirect } from "next/navigation";
@@ -27,8 +26,5 @@ export default async function OnboardingPage() {
 		redirect("/app");
 	}
 
-	const mailboxes = await getMailboxesByUserId(session.user.id);
-	const primaryMailboxId = mailboxes[0]?.id ?? null;
-
-	return <OnboardingForm mailboxId={primaryMailboxId} />;
+	return <OnboardingForm />;
 }

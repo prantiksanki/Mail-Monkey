@@ -1,27 +1,53 @@
 import type { FeatureDefinition } from "@marketing/features/lib/feature-config";
-import Image from "next/image";
+import { getFeatureShowcase } from "@marketing/features/lib/feature-showcase";
+import { FeatureVisualCard } from "@marketing/home/components/FeatureVisualCard";
+import { SectionHeader } from "@marketing/shared/components/Showcase";
+import {
+	InboxTable,
+	SplitSection,
+} from "@marketing/shared/components/SplitSection";
+import { STAGE_VIDEOS } from "@marketing/shared/lib/stage-videos";
 
+/** The feature in action: one wide panel per step. */
 export function FeatureBanner({ feature }: { feature: FeatureDefinition }) {
+	const showcase = getFeatureShowcase(feature.slug);
+	if (!showcase) {
+		return null;
+	}
+	const { flutes, tidal, gradient, ripple, emerald, prism } = STAGE_VIDEOS;
+	const videos = [flutes, tidal, gradient, ripple, emerald, prism].filter(
+		(video) => video !== showcase.video,
+	);
+
 	return (
-		<section className="w-full bg-background px-6 pb-4 sm:px-8">
-			<div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] border border-border">
-				<Image
-					src={feature.bannerImage.src}
-					alt={feature.bannerImage.alt}
-					width={2000}
-					height={900}
-					sizes="(min-width: 1152px) 72rem, 100vw"
-					className="h-[280px] w-full object-cover sm:h-[340px] lg:h-[420px]"
+		<section className="w-full bg-background px-6 py-16 sm:px-8 sm:py-24">
+			<div className="mx-auto flex max-w-7xl flex-col gap-20 sm:gap-28">
+				<SectionHeader
+					eyebrow="See it in action"
+					title={showcase.headline}
 				/>
-				<div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-				<div className="absolute inset-x-0 bottom-0 p-6 sm:p-10">
-					<span className="mb-3 inline-block rounded-full bg-white/15 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.22em] text-white backdrop-blur-sm">
-						{feature.benefitsEyebrow}
-					</span>
-					<h2 className="max-w-xl font-sans text-[26px] font-semibold leading-[1.15] tracking-tight text-white sm:text-[32px]">
-						{feature.benefitsTitle}
-					</h2>
-				</div>
+				{showcase.steps.map((step, index) => (
+					<SplitSection
+						key={step.title}
+						eyebrow={feature.navLabel}
+						title={step.title}
+						body={step.body}
+						video={videos[index % videos.length] ?? showcase.video}
+						flip={index % 2 === 1}
+						action={{ href: "/auth/signup", label: "Try now" }}
+					>
+						{step.visual.type === "inbox" ? (
+							<InboxTable
+								heading={step.visual.heading}
+								rows={step.visual.rows}
+							/>
+						) : (
+							<div className="mx-auto w-full max-w-lg">
+								<FeatureVisualCard visual={step.visual} />
+							</div>
+						)}
+					</SplitSection>
+				))}
 			</div>
 		</section>
 	);

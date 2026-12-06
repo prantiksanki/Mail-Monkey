@@ -1,24 +1,31 @@
 import type { FeatureDefinition } from "@marketing/features/lib/feature-config";
-import { CheckCircleIcon } from "lucide-react";
-import Image from "next/image";
+import { getFeatureShowcase } from "@marketing/features/lib/feature-showcase";
+import { FeatureVisualCard } from "@marketing/home/components/FeatureVisualCard";
+import { Eyebrow } from "@marketing/shared/components/Showcase";
+import { VideoStage } from "@marketing/shared/components/VideoStage";
+import { ArrowRightIcon, CheckCircleIcon } from "lucide-react";
+import NextLink from "next/link";
+
+import { config } from "@/config";
 
 export function FeatureHero({ feature }: { feature: FeatureDefinition }) {
-	return (
-		<section className="w-full bg-background px-6 pt-28 pb-16 sm:px-8 sm:pt-36 sm:pb-20">
-			<div className="mx-auto grid max-w-6xl gap-12 lg:grid-cols-2 lg:items-center lg:gap-16">
-				<div className="flex flex-col">
-					<span className="mb-6 inline-flex w-fit items-center gap-2 rounded-full bg-primary px-5 py-2 text-xs font-bold uppercase tracking-[0.3em] text-primary-foreground">
-						{feature.eyebrow}
-					</span>
+	const showcase = getFeatureShowcase(feature.slug);
+	const visual = showcase?.steps[0]?.visual;
 
-					<h1 className="font-sans text-[40px] font-bold leading-[1.02] tracking-tight text-foreground sm:text-[52px] md:text-[58px]">
+	return (
+		<section className="w-full bg-background px-6 pt-28 pb-16 sm:px-8 sm:pt-36 sm:pb-24">
+			<div className="mx-auto grid max-w-6xl gap-12 lg:grid-cols-2 lg:items-center lg:gap-16">
+				<div className="flex flex-col items-start">
+					<Eyebrow>{feature.eyebrow}</Eyebrow>
+
+					<h1 className="mt-4 font-medium text-[44px] text-foreground leading-[1.04] tracking-[-0.03em] sm:text-[58px] lg:text-[66px]">
 						{feature.title}
 					</h1>
 
-					<p className="mt-5 text-[18px] font-medium leading-[1.5] text-foreground">
+					<p className="mt-6 text-[20px] text-foreground leading-snug">
 						{feature.subtitle}
 					</p>
-					<p className="mt-2 max-w-md text-[16px] leading-[1.6] text-muted-foreground">
+					<p className="mt-3 max-w-md text-[16px] text-muted-foreground leading-relaxed">
 						{feature.description}
 					</p>
 
@@ -26,29 +33,46 @@ export function FeatureHero({ feature }: { feature: FeatureDefinition }) {
 						{feature.checklist.map((item) => (
 							<li
 								key={item}
-								className="flex items-center gap-2.5 text-[14px] text-foreground"
+								className="flex items-center gap-2.5 text-[15px] text-foreground"
 							>
-								<CheckCircleIcon className="size-4 shrink-0 text-primary" />
+								<CheckCircleIcon className="size-4 shrink-0 text-[#6a14c4]" />
 								{item}
 							</li>
 						))}
 					</ul>
-				</div>
 
-				<div className="relative mx-auto w-full max-w-md lg:mx-0 lg:max-w-none">
-					<div className="absolute -inset-6 -z-10 rounded-[2.5rem] bg-gradient-to-br from-primary/20 via-primary/5 to-transparent blur-2xl" />
-					<div className="overflow-hidden rounded-[2rem] border border-border shadow-[0_30px_80px_-30px_rgba(6,99,218,0.35)]">
-						<Image
-							src={feature.heroImage.src}
-							alt={feature.heroImage.alt}
-							width={1200}
-							height={1400}
-							sizes="(min-width: 1024px) 32rem, 100vw"
-							className="h-[420px] w-full object-cover sm:h-[480px] lg:h-[560px]"
-							priority
-						/>
+					<div className="mt-8 flex flex-wrap items-center gap-5">
+						<NextLink
+							href="/auth/signup"
+							prefetch
+							className="rounded-xl bg-neutral-950 px-6 py-3.5 font-medium text-[15px] text-white transition-colors hover:bg-neutral-800"
+						>
+							Try now
+						</NextLink>
+						{feature.docsCta && config.docsLink && (
+							<a
+								href={`${config.docsLink}/mcp`}
+								target="_blank"
+								rel="noreferrer"
+								className="inline-flex items-center gap-1.5 font-medium text-[#6a14c4] text-[15px] hover:underline"
+							>
+								{feature.docsCta.label}
+								<ArrowRightIcon className="size-4" />
+							</a>
+						)}
 					</div>
 				</div>
+
+				{showcase && visual && (
+					<VideoStage
+						video={showcase.video}
+						className="min-h-[460px] lg:min-h-[560px]"
+					>
+						<div className="mx-auto w-full max-w-md">
+							<FeatureVisualCard visual={visual} />
+						</div>
+					</VideoStage>
+				)}
 			</div>
 		</section>
 	);

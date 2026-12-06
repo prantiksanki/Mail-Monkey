@@ -91,5 +91,5 @@ We may update this Cookie Policy from time to time. When we make material change
 
 If you have questions about this Cookie Policy, please contact us at:
 
-**The Mail Monkey team**
+**PopPush AI**
 Email: `support@mailmonkey.app`

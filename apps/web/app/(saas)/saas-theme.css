@@ -1,0 +1,54 @@
+/*
+ * The signed-in app's look: the landing page's typeface and purple accent.
+ * Scoped with :has() on body so dialogs and menus rendered in portals match,
+ * and so public pages are not affected.
+ */
+body:has(.saas-theme) {
+	--primary: #6a14c4;
+	--color-primary: #6a14c4;
+	--primary-deep: #4c0d91;
+	--color-primary-deep: #4c0d91;
+	--primary-soft: #f1e8fd;
+	--color-primary-soft: #f1e8fd;
+	--brand-violet: #8b3ae6;
+	--brand-purple: #7424cf;
+	--brand-blue: #6a14c4;
+	--brand-navy: #4c0d91;
+	--sidebar-item-active-gradient: linear-gradient(135deg, #8330e0, #5a0eac);
+	--radius: 0.75rem;
+	/* Icon rail (68px) plus navigation panel */
+	--sidebar-width: 300px;
+	--sidebar-width-collapsed: 68px;
+	font-family: var(--app-font);
+	letter-spacing: -0.006em;
+}
+
+.dark body:has(.saas-theme) {
+	--primary: #9d5cf0;
+	--color-primary: #9d5cf0;
+	--primary-deep: #c9a4f8;
+	--color-primary-deep: #c9a4f8;
+	--primary-soft: #2a1a45;
+	--color-primary-soft: #2a1a45;
+}
+
+/* One typeface everywhere; real code keeps its monospace font. */
+body:has(.saas-theme)
+	:is(
+		h1,
+		h2,
+		h3,
+		h4,
+		h5,
+		h6,
+		button,
+		input,
+		textarea,
+		select,
+		.font-sans,
+		.font-serif,
+		.font-mono,
+		[class*="--font-bricolage"]
+	):not(code, pre, kbd, pre *) {
+	font-family: var(--app-font) !important;
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@repo/ui";
+import { AsciiHeader } from "@repo/ui/components/ascii-header";
 import { Button } from "@repo/ui/components/button";
 import { useSession } from "@saas/auth/hooks/use-session";
 import { useSelectedMailbox } from "@saas/mailboxes/lib/selected-mailbox-context";
@@ -337,7 +338,8 @@ export function RuleAssistant() {
 function PageTitle() {
 	const t = useTranslations();
 	return (
-		<div>
+		<div className="-mt-6 relative isolate flow-root pt-6">
+			<AsciiHeader className="h-full" />
 			<p className="font-mono text-foreground text-xs uppercase tracking-wider">
 				{t("rules.assistant.eyebrow")}
 			</p>

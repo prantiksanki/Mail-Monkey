@@ -79,6 +79,37 @@ const legalPages = defineCollection({
 	},
 });
 
+const docs = defineCollection({
+	name: "docs",
+	directory: "content/docs",
+	include: "**/*.{mdx,md}",
+	schema: z.object({
+		title: z.string(),
+		description: z.string().optional(),
+		lastUpdated: z.string().optional(),
+		content: z.string(),
+	}),
+	transform: async (document, context) => {
+		const body = await compileMDX(context, document, {
+			rehypePlugins: [
+				[
+					rehypeShiki,
+					{
+						theme: "nord",
+					},
+				],
+			],
+		});
+
+		return {
+			...document,
+			body,
+			locale: getLocaleFromFilePath(document._meta.filePath),
+			path: sanitizePath(document._meta.path),
+		};
+	},
+});
+
 export default defineConfig({
-	collections: [posts, legalPages],
+	collections: [posts, legalPages, docs],
 });

@@ -1,11 +1,13 @@
 "use client";
 
 import { cn } from "@repo/ui";
+import { IntegrationCard } from "@repo/ui/components/integrations-three";
 import { Switch } from "@repo/ui/components/switch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { getActionIcon } from "../lib/action-icons";
 import { useToggleRuleMutation } from "../lib/rules-api";
+import { RuleLogo, ruleColor } from "./RuleLogo";
 
 export interface RuleRowRule {
 	id: string;
@@ -73,76 +75,63 @@ export function RuleRow({
 	const actionsText = buildActionsText(rule.actions, t);
 
 	return (
-		<div
-			className={cn(
-				"grid items-center gap-4 px-5 py-4 transition-colors hover:bg-muted/40",
-				mailboxTag
-					? "grid-cols-[1fr_auto_auto_auto]"
-					: "grid-cols-[1fr_auto_auto]",
-				!rule.enabled && "opacity-60",
-			)}
+		<IntegrationCard
+			logo={<RuleLogo name={rule.name} fallbackIcon={Icon} />}
+			art={ruleColor(rule.name)}
+			title={rule.name}
+			className={cn(!rule.enabled && "opacity-70")}
+			corner={
+				mailboxTag && (
+					<span className="flex min-w-0 items-center gap-1.5 rounded-full bg-card px-2.5 py-1 text-[11px]">
+						<span
+							className={cn(
+								"size-1.5 shrink-0 rounded-full",
+								mailboxTag.provider === "GOOGLE"
+									? "bg-[#ea4335]"
+									: "bg-[#0a63d1]",
+							)}
+						/>
+						<span className="max-w-[160px] truncate">
+							{mailboxTag.email}
+						</span>
+					</span>
+				)
+			}
+			footer={
+				<div className="flex items-center justify-between gap-3 border-border border-t pt-4">
+					<span className="text-muted-foreground text-sm">
+						{rule.enabled
+							? t("rules.ruleRow.fires", { count: firesCount })
+							: t("rules.ruleRow.paused")}
+					</span>
+					<Switch
+						checked={rule.enabled}
+						onCheckedChange={handleToggle}
+						disabled={toggleMutation.isPending}
+						aria-label={rule.name}
+					/>
+				</div>
+			}
 		>
+			<p className="text-muted-foreground text-sm leading-relaxed">
+				<span className="font-medium text-foreground">
+					{t("rules.ruleRow.when")}
+				</span>{" "}
+				{conditionText}{" "}
+				<span className="font-medium text-foreground">
+					{t("rules.ruleRow.then")}
+				</span>{" "}
+				{actionsText}
+			</p>
 			<button
 				type="button"
 				onClick={onOpen}
-				className="flex min-w-0 items-center gap-4 text-left"
+				className="pt-1 font-medium text-primary text-sm hover:underline"
 			>
-				<span
-					className={cn(
-						"flex size-9 shrink-0 items-center justify-center rounded-full",
-						rule.enabled
-							? "bg-primary-soft text-primary-deep"
-							: "bg-muted text-foreground",
-					)}
-				>
-					<Icon className="size-4" />
-				</span>
-				<span className="min-w-0 flex-1">
-					<span className="block truncate font-medium text-foreground text-sm">
-						{rule.name}
-					</span>
-					<span className="block truncate text-foreground text-xs">
-						<span className="font-mono">
-							{t("rules.ruleRow.when")}
-						</span>{" "}
-						{conditionText}{" "}
-						<span className="font-mono">
-							{t("rules.ruleRow.then")}
-						</span>{" "}
-						{actionsText}
-					</span>
-				</span>
+				View and edit
+				<span className="sr-only"> {rule.name}</span>
 			</button>
-
-			{mailboxTag && (
-				<span className="hidden items-center gap-1.5 truncate rounded-full border border-border bg-muted px-2.5 py-1 text-foreground text-xs sm:inline-flex">
-					<span
-						className={cn(
-							"size-1.5 shrink-0 rounded-full",
-							mailboxTag.provider === "GOOGLE"
-								? "bg-[#ea4335]"
-								: "bg-[#0a63d1]",
-						)}
-					/>
-					<span className="max-w-[160px] truncate">
-						{mailboxTag.email}
-					</span>
-				</span>
-			)}
-
-			<span className="hidden font-mono text-foreground text-xs md:inline">
-				{rule.enabled
-					? t("rules.ruleRow.fires", { count: firesCount })
-					: t("rules.ruleRow.paused")}
-			</span>
-
-			<Switch
-				checked={rule.enabled}
-				onCheckedChange={handleToggle}
-				disabled={toggleMutation.isPending}
-				aria-label={rule.name}
-			/>
-		</div>
+		</IntegrationCard>
 	);
 }
 

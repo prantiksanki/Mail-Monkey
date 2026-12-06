@@ -26,7 +26,7 @@ export default function TermsPage() {
 				<Section title="Overview">
 					<p>
 						These Terms and Conditions govern your use of Mail
-						Monkey, a college project built by the Mail Monkey team.
+						Monkey, a service operated by Mail Monkey.
 					</p>
 				</Section>
 
@@ -66,10 +66,10 @@ export default function TermsPage() {
 				<Section title="Limitation of Liability">
 					<p>
 						To the maximum extent permitted by law, Mail Monkey and
-						the Mail Monkey team are not liable for indirect,
-						incidental, special, consequential, or punitive damages,
-						or for loss of data, profits, or business opportunities
-						arising from use of the service.
+						Mail Monkey are not liable for indirect, incidental,
+						special, consequential, or punitive damages, or for loss
+						of data, profits, or business opportunities arising from
+						use of the service.
 					</p>
 				</Section>
 

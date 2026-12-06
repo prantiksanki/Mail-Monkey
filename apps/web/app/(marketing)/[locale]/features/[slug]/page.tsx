@@ -1,6 +1,5 @@
 import { FeatureBanner } from "@marketing/features/components/FeatureBanner";
 import { FeatureBenefits } from "@marketing/features/components/FeatureBenefits";
-import { FeatureFinalCta } from "@marketing/features/components/FeatureFinalCta";
 import { FeatureHero } from "@marketing/features/components/FeatureHero";
 import {
 	FEATURES,
@@ -79,7 +78,6 @@ export default async function FeaturePage({
 			<FeatureHero feature={feature} />
 			<FeatureBanner feature={feature} />
 			<FeatureBenefits feature={feature} />
-			<FeatureFinalCta feature={feature} />
 		</>
 	);
 }

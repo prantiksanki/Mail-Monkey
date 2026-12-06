@@ -39,6 +39,10 @@ export const GATED_TOOL_NAMES = new Set([
 	"trashEmail",
 	"createMeeting",
 	"createCalendarEvent",
+	"createRules",
+	"deleteRule",
+	"deleteLabel",
+	"applyRulesToExistingMail",
 ]);
 
 const SUGGESTIONS = [

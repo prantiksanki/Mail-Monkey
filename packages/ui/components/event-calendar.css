@@ -1,0 +1,356 @@
+/* Styles for EventCalendar, using the app's theme colours. */
+.mors-event-calendar {
+	--mors-radius: 14px;
+	--mors-line: color-mix(in srgb, var(--foreground) 9%, transparent);
+	--mors-muted: color-mix(in srgb, var(--foreground) 52%, transparent);
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	min-width: 0;
+	color: var(--foreground);
+	container-type: inline-size;
+}
+.mors-event-calendar-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.mors-event-calendar-title {
+	min-width: 190px;
+	text-align: center;
+	font-size: 22px;
+	font-weight: 500;
+	letter-spacing: -0.02em;
+}
+.mors-event-calendar-today {
+	margin-left: auto;
+}
+.mors-event-calendar-layout {
+	display: grid;
+	gap: 16px;
+}
+@container (min-width: 880px) {
+	.mors-event-calendar-layout {
+		grid-template-columns: minmax(0, 1fr) 320px;
+		align-items: start;
+	}
+}
+.mors-event-calendar-month,
+.mors-event-calendar-panel {
+	min-width: 0;
+	border: 1px solid var(--mors-line);
+	border-radius: 20px;
+	background: var(--card);
+	box-shadow: 0 24px 48px -36px rgba(40, 20, 90, 0.35);
+}
+.mors-event-calendar-month {
+	overflow: hidden;
+}
+.mors-event-calendar-weekdays,
+.mors-event-calendar-grid {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.mors-event-calendar-weekday {
+	padding: 12px 0;
+	text-align: center;
+	font-size: 11px;
+	font-weight: 500;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--mors-muted);
+}
+.mors-event-calendar-cell {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+	min-width: 0;
+	min-height: 112px;
+	padding: 8px;
+	border-top: 1px solid var(--mors-line);
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 140ms;
+}
+.mors-event-calendar-cell:not(:nth-child(7n)) {
+	border-right: 1px solid var(--mors-line);
+}
+.mors-event-calendar-cell:hover {
+	background: color-mix(in srgb, var(--primary) 5%, transparent);
+}
+.mors-event-calendar-cell:focus-visible {
+	outline: 2px solid var(--primary);
+	outline-offset: -2px;
+}
+.mors-event-calendar-cell--outside {
+	color: color-mix(in srgb, var(--foreground) 30%, transparent);
+}
+.mors-event-calendar-cell--selected {
+	background: color-mix(in srgb, var(--primary) 9%, transparent);
+	box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+.mors-event-calendar-date {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	border-radius: 999px;
+	font-size: 13px;
+	font-weight: 500;
+}
+.mors-event-calendar-cell--today .mors-event-calendar-date {
+	background: var(--primary);
+	color: var(--primary-foreground);
+}
+.mors-event-calendar-chips {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+.mors-event-calendar-chip {
+	overflow: hidden;
+	padding: 3px 8px;
+	border-radius: 7px;
+	background: linear-gradient(135deg, var(--tone), color-mix(in srgb, var(--tone) 78%, #000));
+	color: #fff;
+	font-size: 11.5px;
+	font-weight: 500;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	box-shadow: 0 6px 12px -8px var(--tone);
+}
+.mors-event-calendar-more {
+	padding-left: 7px;
+	font-size: 11px;
+	color: var(--mors-muted);
+}
+.mors-event-calendar-chip--accent, .mors-swatch--accent, .mors-event-calendar-item:has(.mors-swatch--accent) { --tone: #7c3aed; }
+.mors-event-calendar-chip--success, .mors-swatch--success, .mors-event-calendar-item:has(.mors-swatch--success) { --tone: #059669; }
+.mors-event-calendar-chip--warning, .mors-swatch--warning, .mors-event-calendar-item:has(.mors-swatch--warning) { --tone: #ea580c; }
+.mors-event-calendar-chip--danger, .mors-swatch--danger, .mors-event-calendar-item:has(.mors-swatch--danger) { --tone: #e11d48; }
+.mors-event-calendar-chip--info, .mors-swatch--info, .mors-event-calendar-item:has(.mors-swatch--info) { --tone: #2563eb; }
+.mors-event-calendar-chip--neutral, .mors-swatch--neutral, .mors-event-calendar-item:has(.mors-swatch--neutral) { --tone: #64748b; }
+.mors-event-calendar-chip--pink, .mors-swatch--pink, .mors-event-calendar-item:has(.mors-swatch--pink) { --tone: #db2777; }
+.mors-event-calendar-chip--teal, .mors-swatch--teal, .mors-event-calendar-item:has(.mors-swatch--teal) { --tone: #0891b2; }
+.mors-event-calendar-item {
+	border-color: color-mix(in srgb, var(--tone) 35%, transparent);
+	border-left: 4px solid var(--tone);
+	background: color-mix(in srgb, var(--tone) 9%, var(--card));
+}
+
+.mors-event-calendar-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 18px;
+}
+.mors-event-calendar-panel-title {
+	font-size: 17px;
+	font-weight: 500;
+}
+.mors-event-calendar-panel-count {
+	font-size: 12px;
+	color: var(--mors-muted);
+}
+.mors-event-calendar-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	max-height: 340px;
+	overflow-y: auto;
+}
+.mors-card {
+	border: 1px solid var(--mors-line);
+	border-radius: var(--mors-radius);
+	background: var(--card);
+}
+.mors-card--raised {
+	box-shadow: 0 12px 22px -18px rgba(40, 20, 90, 0.45);
+}
+.mors-card--sm { padding: 12px; }
+.mors-card--md { padding: 18px; }
+.mors-event-calendar-item-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+}
+.mors-event-calendar-item-body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.mors-event-calendar-time {
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--mors-muted);
+}
+.mors-event-calendar-item-title {
+	font-size: 14px;
+	font-weight: 500;
+}
+.mors-event-calendar-item-note {
+	font-size: 12px;
+	color: var(--mors-muted);
+}
+.mors-event-calendar-item-note--clamp {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+}
+.mors-event-calendar-link {
+	margin-top: 4px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--primary);
+}
+.mors-event-calendar-link:hover { text-decoration: underline; }
+.mors-event-calendar-edit,
+.mors-event-calendar-composer {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.mors-event-calendar-composer {
+	padding-top: 14px;
+	border-top: 1px solid var(--mors-line);
+}
+.mors-event-calendar-composer-row,
+.mors-event-calendar-edit-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 10px;
+}
+.mors-event-calendar-hint {
+	text-align: center;
+	font-size: 11px;
+	color: var(--mors-muted);
+}
+.mors-field {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 110px;
+}
+.mors-field-label {
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--mors-muted);
+}
+.mors-field-input {
+	width: 100%;
+	height: 40px;
+	padding: 0 12px;
+	border: 1px solid var(--mors-line);
+	border-radius: 10px;
+	background: var(--background);
+	color: var(--foreground);
+	font-size: 13px;
+	outline: none;
+}
+.mors-field-input:focus {
+	border-color: var(--primary);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.mors-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	height: 40px;
+	padding: 0 16px;
+	border-radius: 999px;
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: opacity 140ms, background-color 140ms;
+}
+.mors-button--sm { height: 34px; padding: 0 14px; }
+.mors-button--solid {
+	background: var(--primary);
+	color: var(--primary-foreground);
+}
+.mors-button--solid:hover { opacity: 0.9; }
+.mors-button--ghost {
+	border: 1px solid var(--mors-line);
+	background: var(--card);
+}
+.mors-button--ghost:hover {
+	background: color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+.mors-button--block { width: 100%; }
+.mors-button--icon { width: 34px; padding: 0; }
+.mors-button:disabled { opacity: 0.55; cursor: not-allowed; }
+.mors-swatch {
+	flex-shrink: 0;
+	width: 14px;
+	height: 14px;
+	border-radius: 999px;
+	background: var(--tone);
+}
+.mors-swatch--sm { width: 10px; height: 10px; margin-top: 4px; }
+.mors-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.mors-swatches--block { width: 100%; }
+.mors-swatch-button {
+	padding: 4px;
+	border-radius: 999px;
+	cursor: pointer;
+}
+.mors-swatch-button[aria-pressed="true"] {
+	box-shadow: 0 0 0 2px var(--primary);
+}
+@media (max-width: 640px) {
+	.mors-event-calendar-cell { min-height: 64px; padding: 4px; }
+	.mors-event-calendar-chip { font-size: 0; padding: 2px; }
+	.mors-event-calendar-title { min-width: 0; font-size: 18px; }
+}
+
+/* Full screen: the month takes all the height that is left. */
+.mors-event-calendar--fill {
+	flex: 1 0 auto;
+	min-height: 560px;
+}
+.mors-event-calendar--fill .mors-event-calendar-layout,
+.mors-event-calendar--fill .mors-event-calendar-month,
+.mors-event-calendar--fill .mors-event-calendar-grid {
+	display: grid;
+	flex: 1;
+	min-height: 0;
+}
+.mors-event-calendar--fill .mors-event-calendar-layout {
+	align-items: stretch;
+}
+.mors-event-calendar--fill .mors-event-calendar-month {
+	grid-template-rows: auto minmax(0, 1fr);
+}
+.mors-event-calendar--fill .mors-event-calendar-grid {
+	grid-template-rows: repeat(6, minmax(96px, 1fr));
+}
+.mors-event-calendar--fill .mors-event-calendar-cell {
+	min-height: 0;
+	overflow: hidden;
+}
+@container (min-width: 880px) {
+	.mors-event-calendar--fill {
+		min-height: 0;
+		flex: 1 1 0;
+	}
+}
+.mors-event-calendar--fill .mors-event-calendar-panel {
+	min-height: 0;
+	overflow-y: auto;
+	/* Room for the floating assistant button. */
+	padding-bottom: 88px;
+}
+.mors-event-calendar--fill .mors-event-calendar-list {
+	max-height: none;
+	overflow: visible;
+}

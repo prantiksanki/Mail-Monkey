@@ -1,15 +1,20 @@
 "use client";
 
 import { Button } from "@repo/ui/components/button";
+import { ConnectImapMailboxDialog } from "@saas/mailboxes/components/ConnectImapMailboxDialog";
 import { useMailboxesQuery } from "@saas/mailboxes/lib/api";
 import {
 	ArrowLeftIcon,
 	ArrowRightIcon,
 	CheckIcon,
+	FileSearchIcon,
 	MailIcon,
 	PlusIcon,
+	ReplyIcon,
+	SparklesIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 
 interface OnboardingStepMailboxesProps {
 	onBack: () => void;
@@ -28,6 +33,7 @@ export function OnboardingStepMailboxes({
 }: OnboardingStepMailboxesProps) {
 	const t = useTranslations();
 	const { data: mailboxes = [], isLoading } = useMailboxesQuery();
+	const [isImapDialogOpen, setIsImapDialogOpen] = useState(false);
 	const hasNoMailboxes = !isLoading && mailboxes.length === 0;
 
 	return (
@@ -82,6 +88,32 @@ export function OnboardingStepMailboxes({
 					))}
 			</div>
 
+			{!hasNoMailboxes && (
+				<div className="mt-6 rounded-xl border border-border bg-card p-4">
+					<p className="font-medium text-sm">
+						{t("onboarding.mailboxes.capabilities.title")}
+					</p>
+					<ul className="mt-3 grid gap-2 sm:grid-cols-2">
+						{(
+							[
+								[CheckIcon, "readAndOrganize"],
+								[SparklesIcon, "summarize"],
+								[ReplyIcon, "draftReplies"],
+								[FileSearchIcon, "findImportant"],
+							] as const
+						).map(([Icon, key]) => (
+							<li
+								key={key}
+								className="flex items-center gap-2 text-foreground/70 text-xs"
+							>
+								<Icon className="size-3.5 shrink-0 text-primary-deep" />
+								{t(`onboarding.mailboxes.capabilities.${key}`)}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
+
 			<div className="mt-6 flex items-start gap-3 rounded-xl border border-dashed border-border/70 bg-muted/30 p-4">
 				<div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-background text-foreground/50">
 					<PlusIcon className="size-5" />
@@ -97,8 +129,23 @@ export function OnboardingStepMailboxes({
 							? t("onboarding.mailboxes.empty.cardDescription")
 							: t("onboarding.mailboxes.addMore.description")}
 					</p>
+					{hasNoMailboxes && (
+						<Button
+							className="mt-3"
+							size="sm"
+							onClick={() => setIsImapDialogOpen(true)}
+						>
+							{t("onboarding.mailboxes.empty.connect")}
+						</Button>
+					)}
 				</div>
 			</div>
+
+			<ConnectImapMailboxDialog
+				open={isImapDialogOpen}
+				onOpenChange={setIsImapDialogOpen}
+				onConnected={() => setIsImapDialogOpen(false)}
+			/>
 
 			<div className="mt-8 flex items-center justify-between">
 				<Button variant="ghost" onClick={onBack}>

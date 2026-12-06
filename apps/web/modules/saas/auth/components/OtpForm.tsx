@@ -19,6 +19,7 @@ import {
 	InputOTPSlot,
 } from "@repo/ui/components/input-otp";
 import { useAuthErrorMessages } from "@saas/auth/hooks/errors-messages";
+import { AUTH_PRIMARY, AUTH_TITLE } from "@saas/shared/components/AuthShell";
 import { useRouter } from "@shared/hooks/router";
 import { getSafeRedirectPath } from "@shared/lib/safe-redirect";
 import { AlertTriangleIcon, ArrowLeftIcon } from "lucide-react";
@@ -63,7 +64,13 @@ export function OtpForm() {
 				throw error;
 			}
 
-			router.replace(redirectPath);
+			// API routes (e.g. the single-sign-on hop) need a real page load;
+			// the client router would try to fetch them as a page.
+			if (redirectPath.startsWith("/api/")) {
+				window.location.assign(redirectPath);
+			} else {
+				router.replace(redirectPath);
+			}
 		} catch (e) {
 			form.setError("root", {
 				message: getAuthErrorMessage(
@@ -77,9 +84,7 @@ export function OtpForm() {
 
 	return (
 		<>
-			<h1 className="text-balance font-serif font-normal text-4xl leading-[1.05] tracking-tight md:text-5xl">
-				{t("auth.verify.title")}
-			</h1>
+			<h1 className={AUTH_TITLE}>{t("auth.verify.title")}</h1>
 			<p className="mt-3 mb-6 text-foreground/60 text-sm">
 				{t("auth.verify.message")}
 			</p>
@@ -150,7 +155,10 @@ export function OtpForm() {
 						)}
 					/>
 
-					<Button loading={form.formState.isSubmitting}>
+					<Button
+						className={AUTH_PRIMARY}
+						loading={form.formState.isSubmitting}
+					>
 						{t("auth.verify.submit")}
 					</Button>
 				</form>

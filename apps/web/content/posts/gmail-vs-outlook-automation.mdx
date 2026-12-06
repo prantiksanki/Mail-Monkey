@@ -2,7 +2,7 @@
 title: Gmail vs Outlook for Automation: What Actually Changes
 date: 2026-06-15
 image: https://images.unsplash.com/photo-1596526131083-e8c633c948d2?w=1200&h=800&fit=crop
-authorName: Zer0Email Team
+authorName: Mail Monkey Team
 excerpt: Gmail and Outlook both support automation, but they work differently under the hood. If you manage both, here is what you need to know.
 tags: [gmail, outlook, automation, email]
 published: true
@@ -18,7 +18,7 @@ Gmail's API is mature and permissive. It supports push notifications via Pub/Sub
 
 Gmail's label system is also flexible. You can create nested labels, apply multiple labels to a single message, and query across labels efficiently. This makes it straightforward to build rich categorization: a message can be `[vendor/invoices]`, `[priority/high]`, and `[action-required]` simultaneously.
 
-The catch: Gmail's OAuth scopes are tiered. Reading and labeling email requires `gmail.modify`. Actions like sending on behalf of the user require broader scopes that go through Google's verification process. Tools that need those scopes — including Zer0Email — must pass CASA Tier 2 certification to use them in production.
+The catch: Gmail's OAuth scopes are tiered. Reading and labeling email requires `gmail.modify`. Actions like sending on behalf of the user require broader scopes that go through Google's verification process. Tools that need those scopes — including Mail Monkey — must pass CASA Tier 2 certification to use them in production.
 
 ## How Outlook handles automation
 
@@ -34,10 +34,10 @@ If you use both Gmail and Outlook, the most practical approach is to treat them 
 
 The rules you care about — flag anything from this vendor, archive anything from this newsletter list, escalate anything containing this keyword — are platform-agnostic in intent. The execution differs: Gmail applies a label; Outlook moves to a folder or applies a category. But the outcome is the same.
 
-Zer0Email abstracts this. You write rules once. The engine applies them correctly to each connected account based on the platform's capabilities. Gmail accounts get labels. Outlook accounts get folders and categories. You manage both from one dashboard.
+Mail Monkey abstracts this. You write rules once. The engine applies them correctly to each connected account based on the platform's capabilities. Gmail accounts get labels. Outlook accounts get folders and categories. You manage both from one dashboard.
 
 ## Which platform is better for automation?
 
 Gmail is more flexible at the data model level. Outlook is more common in enterprise environments where you may not have a choice. For most users who have both, the question is not which is better — it is whether your automation layer can handle both without forcing you to manage them separately.
 
-That is the problem Zer0Email was built to solve.
+That is the problem Mail Monkey was built to solve.

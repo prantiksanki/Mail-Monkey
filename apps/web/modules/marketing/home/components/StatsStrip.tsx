@@ -33,6 +33,14 @@ export function StatsStrip() {
 				Based on aggregate usage data from active Pro/Premium users, Q1
 				2026.
 			</p>
+			<p className="border-t border-border bg-muted/40 px-6 py-4 text-center text-[13px] text-foreground">
+				<span className="italic">
+					"Helps streamline the entire workflow"
+				</span>{" "}
+				<span className="text-muted-foreground">
+					— Riya Sharma, early user
+				</span>
+			</p>
 		</div>
 	);
 }
