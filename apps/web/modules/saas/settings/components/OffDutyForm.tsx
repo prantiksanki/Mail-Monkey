@@ -133,9 +133,13 @@ export function OffDutyForm() {
 			</section>
 
 			<Section title="Message">
-				<label className="flex flex-col gap-1 text-sm">
+				<label
+					htmlFor="off-duty-subject"
+					className="flex flex-col gap-1 text-sm"
+				>
 					Subject
 					<Input
+						id="off-duty-subject"
 						value={draft.subject}
 						maxLength={200}
 						placeholder="Out of office"
@@ -145,9 +149,13 @@ export function OffDutyForm() {
 						Sent as “Automatic reply: &lt;their subject&gt;”.
 					</span>
 				</label>
-				<label className="flex flex-col gap-1 text-sm">
+				<label
+					htmlFor="off-duty-body"
+					className="flex flex-col gap-1 text-sm"
+				>
 					Reply message
 					<Textarea
+						id="off-duty-body"
 						rows={6}
 						value={draft.body}
 						maxLength={5000}
@@ -159,19 +167,29 @@ export function OffDutyForm() {
 
 			<Section title="How long are you away?">
 				<div className="grid gap-3 sm:grid-cols-2">
-					<label className="flex flex-col gap-1 text-sm">
+					<label
+						htmlFor="off-duty-from"
+						className="flex flex-col gap-1 text-sm"
+					>
 						From
 						<Input
+							id="off-duty-from"
 							type="datetime-local"
 							value={toLocalInput(draft.startsAt)}
 							onChange={(e) =>
-								set({ startsAt: fromLocalInput(e.target.value) })
+								set({
+									startsAt: fromLocalInput(e.target.value),
+								})
 							}
 						/>
 					</label>
-					<label className="flex flex-col gap-1 text-sm">
+					<label
+						htmlFor="off-duty-until"
+						className="flex flex-col gap-1 text-sm"
+					>
 						Until
 						<Input
+							id="off-duty-until"
 							type="datetime-local"
 							value={toLocalInput(draft.endsAt)}
 							onChange={(e) =>

@@ -4,6 +4,11 @@ import { logger } from "@repo/logs";
 import { z } from "zod";
 import { userExpensiveLimiter } from "../../../orpc/middleware/rate-limit-user";
 import { protectedProcedure } from "../../../orpc/procedures";
+import {
+	classifyCalendarError,
+	createGoogleMeet,
+	createOpenMeetSpace,
+} from "../../mailboxes/lib/calendar-client";
 import type { ParsedEmail } from "../../mailboxes/lib/email-parser";
 import { sendEmailForMailbox } from "../../mailboxes/lib/email-sender";
 import { getAttachment } from "../../mailboxes/lib/gmail-client";
@@ -11,11 +16,6 @@ import {
 	attachmentsInput,
 	decodeAttachments,
 } from "../../mailboxes/lib/gmail-compose";
-import {
-	classifyCalendarError,
-	createGoogleMeet,
-	createOpenMeetSpace,
-} from "../../mailboxes/lib/calendar-client";
 import { embedInlineImages } from "../../mailboxes/lib/inline-images";
 import { getMailProvider } from "../../mailboxes/lib/mail-provider";
 import { verifyMailboxOwnership } from "../../mailboxes/lib/ownership";

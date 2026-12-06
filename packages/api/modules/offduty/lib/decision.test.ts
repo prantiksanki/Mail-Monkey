@@ -39,7 +39,10 @@ describe("isOffDutyActive", () => {
 			isOffDutyActive({ ...config, endsAt: new Date("2026-12-09") }, now),
 		).toBe(false);
 		expect(
-			isOffDutyActive({ ...config, startsAt: new Date("2026-12-11") }, now),
+			isOffDutyActive(
+				{ ...config, startsAt: new Date("2026-12-11") },
+				now,
+			),
 		).toBe(false);
 	});
 });
@@ -51,22 +54,28 @@ describe("offDutySkipReason", () => {
 	it("never answers loops, machines or lists", () => {
 		expect(skip(mail({ fromEmail: "me@x.com" }))).toBe("self");
 		expect(
-			skip(mail({ from: "<no-reply@a.com>", fromEmail: "no-reply@a.com" })),
+			skip(
+				mail({ from: "<no-reply@a.com>", fromEmail: "no-reply@a.com" }),
+			),
 		).toBe("automated");
-		expect(skip(mail({ headers: { "Auto-Submitted": "auto-replied" } }))).toBe(
-			"auto-reply",
-		);
+		expect(
+			skip(mail({ headers: { "Auto-Submitted": "auto-replied" } })),
+		).toBe("auto-reply");
 		expect(skip(mail({ headers: { "List-Unsubscribe": "<x>" } }))).toBe(
 			"bulk",
 		);
 		expect(skip(mail({ labelIds: ["CATEGORY_PROMOTIONS"] }))).toBe("bulk");
-		expect(skip(mail({ subject: "Automatic reply: Hi" }))).toBe("auto-reply");
+		expect(skip(mail({ subject: "Automatic reply: Hi" }))).toBe(
+			"auto-reply",
+		);
 	});
 	it("ignores mail from before it was switched on, or old mail", () => {
 		expect(skip(mail({ date: new Date("2026-12-10T07:00:00Z") }))).toBe(
 			"before-activation",
 		);
-		expect(skip(mail({ date: new Date("2026-12-01T07:00:00Z") }))).toBe("old");
+		expect(skip(mail({ date: new Date("2026-12-01T07:00:00Z") }))).toBe(
+			"old",
+		);
 	});
 	it("can be limited to contacts", () => {
 		const c = { ...config, replyTo: "contacts" as const };

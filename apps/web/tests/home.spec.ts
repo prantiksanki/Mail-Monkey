@@ -20,6 +20,3 @@ test.describe("home page", () => {
 		});
 	}
 });
-
-
-

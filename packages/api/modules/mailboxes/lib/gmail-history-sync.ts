@@ -1,10 +1,10 @@
+import { db, getBlockedSenderEmails, upsertEmail } from "@repo/database";
+import { logger } from "@repo/logs";
+import { canUseRuleEngine } from "@repo/payments/lib/plan-limits";
 import {
 	type OffDutyIncoming,
 	sendOffDutyReplies,
 } from "../../offduty/lib/auto-reply";
-import { db, getBlockedSenderEmails, upsertEmail } from "@repo/database";
-import { logger } from "@repo/logs";
-import { canUseRuleEngine } from "@repo/payments/lib/plan-limits";
 import { resolveUserPlan } from "../../payments/lib/resolve-plan";
 import {
 	type NewMailForPush,
@@ -299,9 +299,7 @@ async function runHistorySync(
 
 	// Out-of-office replies (only if the user turned Off Duty on).
 	if (offDutyCandidates.length > 0) {
-		await sendOffDutyReplies(mailbox, offDutyCandidates).catch(
-			() => 0,
-		);
+		await sendOffDutyReplies(mailbox, offDutyCandidates).catch(() => 0);
 	}
 
 	// Push after rules ran, with the labels as they are now — mail a rule
