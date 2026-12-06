@@ -65,6 +65,7 @@ model User {
   savedContacts          SavedContact[]
   pushDevices            PushDevice[]
   notificationPreference NotificationPreference?
+  offDutySettings        OffDutySettings?
   /// The avatar the user designed (style, seed, colours) — `image` holds
   /// the rendered picture; this lets them edit it later.
   avatarConfig           Json?
@@ -1193,4 +1194,44 @@ model CalendarReminderLog {
 
   @@unique([mailboxId, eventId, remindAt])
   @@map("calendar_reminder_log")
+}
+
+/// "Off duty" / out-of-office: while active, mail from people gets one instant
+/// automatic reply. One row per user, applied to all their mailboxes.
+model OffDutySettings {
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Master switch ("I'm off duty").
+  enabled           Boolean   @default(false)
+  subject           String    @default("Out of office")
+  body              String    @default("")
+  /// Optional window. Empty start = from the moment it is switched on;
+  /// empty end = until switched off.
+  startsAt          DateTime?
+  endsAt            DateTime?
+  /// Appends "I'll be back on <date>." when endsAt is set.
+  includeReturnDate Boolean   @default(true)
+  /// "everyone" | "contacts" (people the user has written to or saved).
+  replyTo           String    @default("everyone")
+  /// Hours before the same sender is answered again.
+  cooldownHours     Int       @default(24)
+  timeZone          String    @default("UTC")
+  /// Set whenever the switch is turned on; only mail after this gets a reply.
+  activatedAt       DateTime?
+  updatedAt         DateTime  @updatedAt
+
+  @@map("off_duty_settings")
+}
+
+/// One row per (user, sender): when they were last sent the automatic reply.
+model OffDutyReplyLog {
+  id          String   @id @default(cuid())
+  userId      String
+  senderEmail String
+  repliedAt   DateTime @default(now())
+
+  @@unique([userId, senderEmail])
+  @@index([userId, repliedAt])
+  @@map("off_duty_reply_log")
 }

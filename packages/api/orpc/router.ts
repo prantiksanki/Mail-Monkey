@@ -8,6 +8,7 @@ import { directoryRouter } from "../modules/directory/router";
 import { mailboxesRouter } from "../modules/mailboxes/router";
 import { newsletterRouter } from "../modules/newsletter/router";
 import { notificationsRouter } from "../modules/notifications/router";
+import { offDutyRouter } from "../modules/offduty/router";
 import { organizationsRouter } from "../modules/organizations/router";
 import { paymentTrackingRouter } from "../modules/payment-tracking/router";
 import { paymentsRouter } from "../modules/payments/router";
@@ -30,6 +31,7 @@ export const router = publicProcedure.router({
 	mailboxes: mailboxesRouter,
 	directory: directoryRouter,
 	push: pushRouter,
+	offDuty: offDutyRouter,
 	notifications: notificationsRouter,
 	telemetry: telemetryRouter,
 });

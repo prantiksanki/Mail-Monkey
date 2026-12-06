@@ -7,6 +7,12 @@ export interface ListMessagesOptions {
 	windowEnd?: Date;
 	/** Free-text query; honored by providers that can search server-side (IMAP). */
 	search?: string;
+	/**
+	 * Provider-native search that only narrows the listing (Gmail `q` syntax).
+	 * Used by rule backfills to collect every related message. Providers that
+	 * cannot search server-side ignore it.
+	 */
+	searchQuery?: string;
 	/** Logical folder (inbox, sent, drafts, trash, spam, all); defaults to inbox. */
 	folder?: string;
 	/** Label view; IMAP lists the folder with this name. */

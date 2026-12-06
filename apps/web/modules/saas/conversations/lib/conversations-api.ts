@@ -370,6 +370,22 @@ export function useStartChatMutation(mailboxId: string | null) {
 	});
 }
 
+/** Chat "Call": creates a Google Meet and emails the link to `to`. */
+export function useStartCallMutation(mailboxId: string | null) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (input: { to: string }) =>
+			orpcClient.directory.startCall({
+				mailboxId: mailboxId as string,
+				...input,
+			}),
+		onSuccess: () =>
+			queryClient.invalidateQueries({
+				queryKey: ["conversations", mailboxId],
+			}),
+	});
+}
+
 export type MessageDetails = Awaited<
 	ReturnType<typeof orpcClient.directory.messageDetails>
 >;

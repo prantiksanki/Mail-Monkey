@@ -124,6 +124,9 @@ export const gmailProvider: MailProvider = {
 				`before:${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`,
 			);
 		}
+		if (opts.searchQuery?.trim()) {
+			qParts.push(opts.searchQuery.trim());
+		}
 		// When a date window is specified (backfill), search all mail — not just INBOX.
 		// Without a window it's a live inbox view, so restrict to INBOX.
 		const isBackfill = !!(opts.windowStart || opts.windowEnd);

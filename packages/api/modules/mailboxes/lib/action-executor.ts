@@ -11,6 +11,33 @@ export interface ActionResult {
 	error?: string;
 }
 
+/**
+ * Keeps the stored copy in step with a provider-side move, so the chat list
+ * stops showing the mail in the Inbox right away instead of waiting for the
+ * next sync. Best-effort: IMAP/Outlook change the message id on a move.
+ */
+async function syncLocalLabels(
+	mailboxId: string,
+	emailId: string,
+	change: (labels: string[]) => string[],
+) {
+	if (!mailboxId) {
+		return;
+	}
+	try {
+		const local = await getEmailById(mailboxId, emailId);
+		if (local) {
+			await updateEmailLabels(emailId, change(local.labelIds));
+		}
+	} catch (error) {
+		logger.warn("[rules] Couldn't update the stored labels after a move", {
+			mailboxId,
+			emailId,
+			error: error instanceof Error ? error.message : String(error),
+		});
+	}
+}
+
 async function executeAction(
 	accountId: string,
 	mailboxId: string,
@@ -89,6 +116,9 @@ async function executeAction(
 
 			case "ARCHIVE":
 				await mailProvider.archive(accountId, email.id);
+				await syncLocalLabels(mailboxId, email.id, (labels) =>
+					labels.filter((l) => l !== "INBOX"),
+				);
 				return { type: action.type, success: true };
 
 			case "MARK_READ":
@@ -97,6 +127,10 @@ async function executeAction(
 
 			case "MARK_SPAM":
 				await mailProvider.markSpam(accountId, email.id);
+				await syncLocalLabels(mailboxId, email.id, (labels) => [
+					...labels.filter((l) => l !== "INBOX"),
+					"SPAM",
+				]);
 				return { type: action.type, success: true };
 
 			case "FORWARD": {

@@ -27,6 +27,7 @@ import {
 	type LucideIcon,
 	MailsIcon,
 	PaletteIcon,
+	PlaneIcon,
 	PlugIcon,
 	SendIcon,
 	SettingsIcon,
@@ -117,6 +118,11 @@ const SETTINGS: Entry[] = [
 		href: "/app/settings/notifications",
 		label: "Notifications",
 		icon: BellIcon,
+	},
+	{
+		href: "/app/settings/off-duty",
+		label: "Off duty",
+		icon: PlaneIcon,
 	},
 	...(webConfig.ui.showIntegrations
 		? [

@@ -1,3 +1,7 @@
+import {
+	type OffDutyIncoming,
+	sendOffDutyReplies,
+} from "../../offduty/lib/auto-reply";
 import { db, getBlockedSenderEmails, upsertEmail } from "@repo/database";
 import { logger } from "@repo/logs";
 import { canUseRuleEngine } from "@repo/payments/lib/plan-limits";
@@ -167,6 +171,7 @@ async function runHistorySync(
 	const blocked = new Set(await getBlockedSenderEmails(mailbox.id));
 	const ruleCandidates: string[] = [];
 	const incoming: NewMailForPush[] = [];
+	const offDutyCandidates: OffDutyIncoming[] = [];
 	let stored = 0;
 	let blockedCount = 0;
 	const ids = [...newIds];
@@ -219,6 +224,15 @@ async function runHistorySync(
 					}
 				} else if (!isSent && !labelIds.includes("DRAFT")) {
 					ruleCandidates.push(id);
+					offDutyCandidates.push({
+						id: email.id,
+						from: email.from,
+						fromEmail: email.fromEmail,
+						subject: email.subject,
+						date: email.date,
+						labelIds,
+						headers: email.headers,
+					});
 					incoming.push({
 						id: email.id,
 						from: email.from,
@@ -281,6 +295,13 @@ async function runHistorySync(
 				// Alerts are best-effort.
 			}
 		}
+	}
+
+	// Out-of-office replies (only if the user turned Off Duty on).
+	if (offDutyCandidates.length > 0) {
+		await sendOffDutyReplies(mailbox, offDutyCandidates).catch(
+			() => 0,
+		);
 	}
 
 	// Push after rules ran, with the labels as they are now — mail a rule

@@ -56,6 +56,7 @@ abstract final class Routes {
   static const settings = '/settings';
   static const settingsGeneral = '/settings/general';
   static const settingsNotifications = '/settings/notifications';
+  static const settingsOffDuty = '/settings/off-duty';
   static const settingsAvatar = '/settings/avatar';
   static const settingsAvatarStudio = '/settings/avatar-studio';
   static const settingsSecurity = '/settings/security';

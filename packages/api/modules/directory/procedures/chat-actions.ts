@@ -11,6 +11,11 @@ import {
 	attachmentsInput,
 	decodeAttachments,
 } from "../../mailboxes/lib/gmail-compose";
+import {
+	classifyCalendarError,
+	createGoogleMeet,
+	createOpenMeetSpace,
+} from "../../mailboxes/lib/calendar-client";
 import { embedInlineImages } from "../../mailboxes/lib/inline-images";
 import { getMailProvider } from "../../mailboxes/lib/mail-provider";
 import { verifyMailboxOwnership } from "../../mailboxes/lib/ownership";
@@ -83,6 +88,88 @@ export const startChat = protectedProcedure
 			}
 		}
 		return { success: true, messageId, organizationId };
+	});
+
+/**
+ * Chat "Call" button: creates a Google Meet right now and emails the link to
+ * the other person (it lands in the conversation as a normal message). The
+ * caller joins straight away from the returned link. The space is created
+ * open, so neither side has to be admitted; if the account can't create open
+ * spaces yet, a regular calendar Meet link is used instead (`open: false`).
+ */
+export const startCall = protectedProcedure
+	.use(userExpensiveLimiter)
+	.route({
+		method: "POST",
+		path: "/mailboxes/{mailboxId}/conversations/call",
+		tags: ["Conversations"],
+		summary: "Start a Google Meet call and send the link to the other side",
+	})
+	.input(z.object({ mailboxId: z.string(), to: emailAddress }))
+	.handler(async ({ input, context }) => {
+		const mailbox = await verifyMailboxOwnership(
+			input.mailboxId,
+			context.user.id,
+		);
+		if (mailbox.provider !== "GOOGLE") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Calls need a Gmail mailbox (they use Google Meet).",
+			});
+		}
+
+		let meetLink: string;
+		let open = true;
+		try {
+			({ meetLink } = await createOpenMeetSpace(mailbox.accountId));
+		} catch (error) {
+			logger.warn("[start-call] Open Meet space unavailable", {
+				mailboxId: mailbox.id,
+				error: error instanceof Error ? error.message : String(error),
+			});
+			open = false;
+			try {
+				const now = Date.now();
+				({ meetLink } = await createGoogleMeet(mailbox.accountId, {
+					summary: "Mail Monkey call",
+					startIso: new Date(now).toISOString(),
+					endIso: new Date(now + 3_600_000).toISOString(),
+				}));
+			} catch (fallback) {
+				const result = classifyCalendarError(fallback);
+				if (result.status === "needsReconnect") {
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							"Reconnect your Google account to start calls.",
+					});
+				}
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Couldn't create a Google Meet link.",
+				});
+			}
+		}
+
+		const { messageId } = await sendEmailForMailbox("GOOGLE", {
+			accountId: mailbox.accountId,
+			from: mailbox.email,
+			to: input.to,
+			subject: "📞 Join my call",
+			body: `I'm on a call right now. Join with Google Meet:
+
+${meetLink}`,
+		});
+		if (messageId) {
+			try {
+				const sent = await getMailProvider("GOOGLE").getParsedMessage(
+					mailbox.accountId,
+					messageId,
+				);
+				await storeEmail(mailbox.id, sent);
+				await indexMailboxDirectory(mailbox);
+			} catch {
+				// Sent fine; the next sync stores it.
+			}
+		}
+		return { meetLink, open, messageId };
 	});
 
 const messageInput = z.object({

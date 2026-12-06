@@ -56,6 +56,7 @@ final _channels = <String, AndroidNotificationChannel>{
   ),
 };
 
+final offDutyApiProvider = Provider<OffDutyApi>((ref) => OffDutyApi(ref.watch(apiClientProvider)));
 final pushApiProvider = Provider<PushApi>((ref) => PushApi(ref.watch(apiClientProvider)));
 
 final pushServiceProvider = Provider<PushService>((ref) => PushService(ref));

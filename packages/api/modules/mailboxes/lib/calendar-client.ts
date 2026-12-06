@@ -279,6 +279,28 @@ export async function createGoogleMeet(
 	}
 }
 
+/**
+ * Creates an instant Google Meet space that anyone with the link can join
+ * without being admitted (accessType OPEN), via the Meet REST API. Needs the
+ * `meetings.space.created` scope and the Google Meet API enabled in the Cloud
+ * project; callers fall back to createGoogleMeet when this throws.
+ */
+export async function createOpenMeetSpace(
+	accountId: string,
+): Promise<{ meetLink: string }> {
+	const auth = await getOAuth2Client(accountId);
+	const res = await auth.request<{ meetingUri?: string }>({
+		url: "https://meet.googleapis.com/v2/spaces",
+		method: "POST",
+		data: { config: { accessType: "OPEN" } },
+	});
+	const meetLink = res.data.meetingUri;
+	if (!meetLink) {
+		throw new Error("Google did not return a Meet link");
+	}
+	return { meetLink };
+}
+
 export interface CreatedCalendarEvent {
 	eventId: string;
 	htmlLink: string | null;

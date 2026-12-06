@@ -71,6 +71,7 @@ class ProfileScreen extends ConsumerWidget {
             children: [
               entry(Icons.person_outline, 'General', Routes.settingsGeneral),
               entry(Icons.notifications_active_outlined, 'Notifications', Routes.settingsNotifications),
+              entry(Icons.flight_takeoff_outlined, 'Off duty', Routes.settingsOffDuty),
               entry(Icons.alternate_email, 'Mailboxes', Routes.settingsMailboxes),
               entry(Icons.extension_outlined, 'Integrations', Routes.settingsIntegrations),
               entry(Icons.lock_outline, 'Security', Routes.settingsSecurity),

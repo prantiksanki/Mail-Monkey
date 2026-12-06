@@ -159,6 +159,11 @@ class ConversationService {
     'organizationId',
   );
 
+  /// Starts a Google Meet call: the server creates the meeting and emails the
+  /// link to [to]. Returns the Meet link to open.
+  Future<String> startCall(String mailboxId, {required String to}) async =>
+      readString(asMap(await _api.post('${_mb(mailboxId)}/conversations/call', body: {'to': to})), 'meetLink');
+
   Future<MessageDetails> messageDetails(String mailboxId, String messageId) async => MessageDetails.fromJson(
     asMap(await _api.get('${_mb(mailboxId)}/conversation-messages/${Uri.encodeComponent(messageId)}')),
   );
