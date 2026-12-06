@@ -39,6 +39,17 @@ describe("conversationFilterWhere", () => {
 		expect(conversationFilterWhere({ type: "inbox" })).toEqual({
 			labelIds: { has: "INBOX" },
 		});
+		expect(
+			conversationFilterWhere({ type: "inbox" }, [], "me@x.com"),
+		).toEqual({
+			OR: [
+				{ labelIds: { has: "INBOX" } },
+				{
+					fromEmail: { equals: "me@x.com", mode: "insensitive" },
+					to: { contains: "me@x.com", mode: "insensitive" },
+				},
+			],
+		});
 		expect(conversationFilterWhere({ type: "unread" })).toEqual({
 			isUnread: true,
 			isOutgoing: false,

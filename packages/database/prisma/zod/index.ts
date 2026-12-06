@@ -268,6 +268,18 @@ export const CalendarReminderLogScalarFieldEnumSchema = z.enum(['id', 'mailboxId
 
 export type CalendarReminderLogScalarFieldEnum = z.infer<typeof CalendarReminderLogScalarFieldEnumSchema>;
 
+// File: OffDutySettingsScalarFieldEnum.schema.ts
+
+export const OffDutySettingsScalarFieldEnumSchema = z.enum(['id', 'userId', 'enabled', 'subject', 'body', 'startsAt', 'endsAt', 'includeReturnDate', 'replyTo', 'cooldownHours', 'timeZone', 'activatedAt', 'updatedAt'])
+
+export type OffDutySettingsScalarFieldEnum = z.infer<typeof OffDutySettingsScalarFieldEnumSchema>;
+
+// File: OffDutyReplyLogScalarFieldEnum.schema.ts
+
+export const OffDutyReplyLogScalarFieldEnumSchema = z.enum(['id', 'userId', 'senderEmail', 'repliedAt'])
+
+export type OffDutyReplyLogScalarFieldEnum = z.infer<typeof OffDutyReplyLogScalarFieldEnumSchema>;
+
 // File: SortOrder.schema.ts
 
 export const SortOrderSchema = z.enum(['asc', 'desc'])
@@ -1191,4 +1203,37 @@ export const CalendarReminderLogSchema = z.object({
 });
 
 export type CalendarReminderLogType = z.infer<typeof CalendarReminderLogSchema>;
+
+
+// File: OffDutySettings.schema.ts
+
+export const OffDutySettingsSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  enabled: z.boolean(),
+  subject: z.string().default("Out of office"),
+  body: z.string(),
+  startsAt: z.date().nullish(),
+  endsAt: z.date().nullish(),
+  includeReturnDate: z.boolean().default(true),
+  replyTo: z.string().default("everyone"),
+  cooldownHours: z.number().int().default(24),
+  timeZone: z.string().default("UTC"),
+  activatedAt: z.date().nullish(),
+  updatedAt: z.date(),
+});
+
+export type OffDutySettingsType = z.infer<typeof OffDutySettingsSchema>;
+
+
+// File: OffDutyReplyLog.schema.ts
+
+export const OffDutyReplyLogSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  senderEmail: z.string(),
+  repliedAt: z.date(),
+});
+
+export type OffDutyReplyLogType = z.infer<typeof OffDutyReplyLogSchema>;
 

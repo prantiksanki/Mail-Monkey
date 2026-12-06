@@ -67,3 +67,43 @@ extension NotificationPrefsApi on PushApi {
   Future<NotificationPrefs> updatePreferences(Map<String, Object?> patch) async =>
       NotificationPrefs(asMap(asMap(await _api.post('/push/preferences', body: patch))['preferences']));
 }
+
+/// Off-duty (out-of-office) auto-reply settings, shared with the website
+/// (`/off-duty`).
+class OffDutySettings {
+  const OffDutySettings(this.json, {this.active = false});
+
+  final JsonMap json;
+
+  /// Enabled and inside its date window right now.
+  final bool active;
+
+  bool get enabled => readBool(json, 'enabled');
+  String get subject => readString(json, 'subject', 'Out of office');
+  String get body => readString(json, 'body');
+  DateTime? get startsAt => readDate(json, 'startsAt');
+  DateTime? get endsAt => readDate(json, 'endsAt');
+  bool get includeReturnDate => readBool(json, 'includeReturnDate', true);
+  String get replyTo => readString(json, 'replyTo', 'everyone');
+  int get cooldownHours => (json['cooldownHours'] as num?)?.toInt() ?? 24;
+
+  OffDutySettings merge(Map<String, Object?> patch) => OffDutySettings({...json, ...patch}, active: active);
+}
+
+class OffDutyApi {
+  OffDutyApi(this._api);
+
+  final ApiClient _api;
+
+  OffDutySettings _parse(Object? raw) {
+    final data = asMap(raw);
+    return OffDutySettings(asMap(data['settings']), active: readBool(data, 'active'));
+  }
+
+  Future<OffDutySettings> get() async => _parse(await _api.get('/off-duty'));
+
+  /// Saves only the given fields; returns the stored settings. Dates are
+  /// ISO strings (or null to clear).
+  Future<OffDutySettings> update(Map<String, Object?> patch) async =>
+      _parse(await _api.post('/off-duty', body: patch));
+}

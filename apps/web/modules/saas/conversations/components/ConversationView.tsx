@@ -21,6 +21,7 @@ import {
 	ForwardIcon,
 	MoreVerticalIcon,
 	PencilIcon,
+	PhoneIcon,
 	ReplyIcon,
 	SearchIcon,
 	SparklesIcon,
@@ -38,6 +39,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { toast } from "sonner";
 import {
 	type ConversationMessage,
 	conversationKeys,
@@ -47,6 +49,7 @@ import {
 	useInfiniteScrollTrigger,
 	useMarkConversationReadMutation,
 	useOrganizationQuery,
+	useStartCallMutation,
 } from "../lib/conversations-api";
 import { formatDayLabel, formatTime } from "../lib/format";
 import {
@@ -185,6 +188,8 @@ export function ConversationView({
 		}
 	};
 
+	const startCall = useStartCallMutation(mailboxId);
+
 	const senders =
 		org.data?.senders
 			.filter((s) => !s.isBlocked)
@@ -197,6 +202,33 @@ export function ConversationView({
 	senders.sort((a, b) =>
 		a.email === latestSender ? -1 : b.email === latestSender ? 1 : 0,
 	);
+
+	// Opens the tab inside the click (so popup blockers allow it), then points
+	// it at the Meet link once it exists — the caller joins without a prompt.
+	const call = () => {
+		const to = senders[0]?.email;
+		if (!to || startCall.isPending) {
+			return;
+		}
+		const tab = window.open("about:blank", "_blank");
+		startCall.mutate(
+			{ to },
+			{
+				onSuccess: ({ meetLink }) => {
+					if (tab) {
+						tab.location.href = meetLink;
+					} else {
+						window.open(meetLink, "_blank");
+					}
+					toast.success("Call started — link sent to them");
+				},
+				onError: (e) => {
+					tab?.close();
+					toast.error(e.message || "Couldn't start the call");
+				},
+			},
+		);
+	};
 
 	return (
 		<div className="flex h-full flex-col">
@@ -238,6 +270,19 @@ export function ConversationView({
 						</p>
 					</div>
 				</button>
+				<Button
+					variant="ghost"
+					size="icon"
+					aria-label="Start a Google Meet call"
+					disabled={senders.length === 0 || startCall.isPending}
+					onClick={call}
+				>
+					{startCall.isPending ? (
+						<Spinner className="size-5" />
+					) : (
+						<PhoneIcon className="size-5" />
+					)}
+				</Button>
 				<Button
 					variant="ghost"
 					size="icon"

@@ -35,7 +35,12 @@ function commonHeaders(
 	from: string,
 	to: string,
 	subject: string,
-	extra?: { cc?: string | null; bcc?: string | null },
+	extra?: {
+		cc?: string | null;
+		bcc?: string | null;
+		/** Extra raw header lines, e.g. "Auto-Submitted: auto-replied". */
+		headers?: string[];
+	},
 ): string[] {
 	const headers = [`From: ${from}`, `To: ${to}`, `Subject: ${subject}`];
 	if (extra?.cc) {
@@ -43,6 +48,9 @@ function commonHeaders(
 	}
 	if (extra?.bcc) {
 		headers.push(`Bcc: ${extra.bcc}`);
+	}
+	for (const line of extra?.headers ?? []) {
+		headers.push(line);
 	}
 	headers.push("MIME-Version: 1.0");
 	return headers;
@@ -62,7 +70,12 @@ function encodePlainText(
 	to: string,
 	subject: string,
 	body: string,
-	extra?: { cc?: string | null; bcc?: string | null },
+	extra?: {
+		cc?: string | null;
+		bcc?: string | null;
+		/** Extra raw header lines, e.g. "Auto-Submitted: auto-replied". */
+		headers?: string[];
+	},
 ): string {
 	const headers = [
 		...commonHeaders(from, to, subject, extra),
@@ -81,7 +94,12 @@ function encodeHtml(
 	to: string,
 	subject: string,
 	html: string,
-	extra?: { cc?: string | null; bcc?: string | null },
+	extra?: {
+		cc?: string | null;
+		bcc?: string | null;
+		/** Extra raw header lines, e.g. "Auto-Submitted: auto-replied". */
+		headers?: string[];
+	},
 ): string {
 	const boundary = `zm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
 	const plain = htmlToPlainText(html) || " ";
@@ -118,6 +136,8 @@ export interface SendEmailInput {
 	body: string;
 	/** Real file attachments (all providers). */
 	attachments?: OutgoingFile[];
+	/** Extra header lines (Gmail only), e.g. auto-reply markers. */
+	extraHeaders?: string[];
 }
 
 /**
@@ -127,7 +147,11 @@ export interface SendEmailInput {
  * scheduled-send cron worker so both get identical HTML support.
  */
 export async function sendEmailViaGmail(input: SendEmailInput) {
-	const extra = { cc: input.cc, bcc: input.bcc };
+	const extra = {
+		cc: input.cc,
+		bcc: input.bcc,
+		headers: input.extraHeaders,
+	};
 	const raw = looksLikeHtml(input.body)
 		? encodeHtml(
 				input.from,

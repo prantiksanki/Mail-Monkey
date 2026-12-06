@@ -281,7 +281,7 @@ export function createRuleTools({
 		}),
 		applyRulesToExistingMail: tool({
 			description:
-				"Run existing rules over mail already in the inbox (last 1 or 3 months, at most 90 emails per rule). The user confirms first. Offer this after creating rules.",
+				"Run existing rules over mail already in the inbox (last 1 or 3 months, the newest 500 inbox emails per rule). The user confirms first. Offer this after creating rules.",
 			inputSchema: applyRulesInput,
 			needsApproval: true,
 			execute: async ({ ruleIds, windowMonths }) => {

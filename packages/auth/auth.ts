@@ -886,6 +886,10 @@ export const auth = betterAuth({
 				// with conferenceData). Must also be added to the Google Cloud
 				// OAuth consent screen; existing users reconnect to grant it.
 				"https://www.googleapis.com/auth/calendar.events",
+				// Instant calls from chat: Meet spaces anyone can join without
+				// being admitted. Existing users reconnect to grant it; until
+				// then calls fall back to a calendar-created Meet link.
+				"https://www.googleapis.com/auth/meetings.space.created",
 			],
 			accessType: "offline",
 			// "select_account" forces Google's account chooser even when the

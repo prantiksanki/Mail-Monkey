@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/conversation.dart';
 import '../../shared/widgets/glass.dart';
@@ -164,6 +165,31 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
         _openOriginal(m);
       case 'forward':
         await _forward(m);
+    }
+  }
+
+  bool _calling = false;
+
+  /// Creates a Google Meet, sends the link to the other person and opens it
+  /// for the caller (no admit prompt — the space is created open).
+  Future<void> _call(OrganizationDetail org, List<ConversationMessage> messages) async {
+    final mailbox = ref.read(selectedMailboxProvider);
+    if (mailbox == null || _calling) return;
+    final latest = messages.where((m) => !m.isOutgoing).firstOrNull?.fromEmail.toLowerCase();
+    final to = (org.senders.where((s) => !s.isBlocked).map((s) => s.email).toList()
+          ..sort((a, b) => a == latest ? -1 : (b == latest ? 1 : 0)))
+        .firstOrNull;
+    if (to == null) return;
+    setState(() => _calling = true);
+    try {
+      final link = await ref.read(conversationServiceProvider).startCall(mailbox.id, to: to);
+      if (!mounted) return;
+      showMessage(context, 'Call started — link sent to them');
+      await launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication);
+    } on Exception catch (e) {
+      if (mounted) showMessage(context, errorMessage(e), error: true);
+    } finally {
+      if (mounted) setState(() => _calling = false);
     }
   }
 
@@ -352,6 +378,16 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
                                 ),
                               ),
                       ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  GlassCircle(
+                    child: IconButton(
+                      tooltip: 'Start a Google Meet call',
+                      icon: _calling
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.videocam_outlined),
+                      onPressed: org.value == null ? null : () => _call(org.value!, messages),
                     ),
                   ),
                   const SizedBox(width: 10),

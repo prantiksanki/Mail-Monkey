@@ -7,6 +7,7 @@ import {
 import { logger } from "@repo/logs";
 import type { RuleAction, RuleCondition } from "../types";
 import { executeActions } from "./action-executor";
+import { buildRuleSearchQuery } from "./email-signals";
 import { getMailProvider } from "./mail-provider";
 import { evaluateRule } from "./rule-evaluator";
 
@@ -21,7 +22,10 @@ function isPrismaNotFound(e: unknown): boolean {
 }
 
 const RULE_BACKFILL_CHUNK_SIZE = 25;
-const RULE_BACKFILL_MAX_EMAILS = 90;
+/** Blind scan of the newest mail (rules that can't be narrowed by a search). */
+const RULE_BACKFILL_MAX_EMAILS = 500;
+/** When a search narrows the list to related mail, collect far more of it. */
+const RULE_BACKFILL_MAX_NARROWED = 3000;
 const processingRuns = new Set<string>();
 
 function formatGmailDate(date: Date): string {
@@ -84,7 +88,13 @@ export async function processRuleBackfillRun(runId: string) {
 				? new Date(run.windowEnd)
 				: undefined;
 
-			const remaining = RULE_BACKFILL_MAX_EMAILS - run.processedCount;
+			const searchQuery = buildRuleSearchQuery(
+				run.rule.condition as RuleCondition,
+			);
+			const maxEmails = searchQuery
+				? RULE_BACKFILL_MAX_NARROWED
+				: RULE_BACKFILL_MAX_EMAILS;
+			const remaining = maxEmails - run.processedCount;
 			if (remaining <= 0) {
 				return await updateRuleBackfillRun({
 					id: run.id,
@@ -107,6 +117,7 @@ export async function processRuleBackfillRun(runId: string) {
 					pageToken: run.nextPageToken ?? undefined,
 					windowStart,
 					windowEnd,
+					searchQuery,
 				},
 			);
 
@@ -204,7 +215,7 @@ export async function processRuleBackfillRun(runId: string) {
 				}
 			}
 
-			const hitLimit = processedCount >= RULE_BACKFILL_MAX_EMAILS;
+			const hitLimit = processedCount >= maxEmails;
 			const nextPageToken = hitLimit
 				? null
 				: (listResult.nextPageToken ?? null);
@@ -221,7 +232,7 @@ export async function processRuleBackfillRun(runId: string) {
 				processedCount;
 			const estimatedTotal = isComplete
 				? processedCount
-				: Math.min(rawEstimate, RULE_BACKFILL_MAX_EMAILS);
+				: Math.min(rawEstimate, maxEmails);
 
 			return await updateRuleBackfillRun({
 				id: run.id,

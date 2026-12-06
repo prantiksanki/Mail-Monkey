@@ -12,6 +12,7 @@ export * from "./mailbox-stats";
 export * from "./mailbox-sync";
 export * from "./mailbox-usage";
 export * from "./notifications";
+export * from "./off-duty";
 export * from "./organizations";
 export * from "./payment-cards";
 export * from "./profile-events";

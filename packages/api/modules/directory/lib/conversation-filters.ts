@@ -52,10 +52,34 @@ export function parseConversationFilter(
 export function conversationFilterWhere(
 	filter: ConversationFilter,
 	labelMatchValues: string[] = [],
+	selfEmail?: string,
 ) {
 	switch (filter.type) {
 		case "inbox":
-			return { labelIds: { has: "INBOX" } };
+			if (!selfEmail) {
+				return { labelIds: { has: "INBOX" } };
+			}
+			// Mail in the provider's Inbox, plus mail the user sent to their own
+			// address (whose copy can be stored without the INBOX label).
+			return {
+				OR: [
+					{ labelIds: { has: "INBOX" } },
+					...(selfEmail
+						? [
+								{
+									fromEmail: {
+										equals: selfEmail,
+										mode: "insensitive" as const,
+									},
+									to: {
+										contains: selfEmail,
+										mode: "insensitive" as const,
+									},
+								},
+							]
+						: []),
+				],
+			};
 		case "unread":
 			return { isUnread: true, isOutgoing: false };
 		case "important":

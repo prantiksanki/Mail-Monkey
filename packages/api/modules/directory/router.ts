@@ -2,6 +2,7 @@ import {
 	forwardMessage,
 	getMessageAttachment,
 	getMessageDetails,
+	startCall,
 	startChat,
 } from "./procedures/chat-actions";
 import {
@@ -38,6 +39,7 @@ export const directoryRouter = {
 	blockSender: blockSenderProcedure,
 	unblockSender: unblockSenderProcedure,
 	blockedSenders: listBlockedSendersProcedure,
+	startCall,
 	startChat,
 	messageDetails: getMessageDetails,
 	attachment: getMessageAttachment,
