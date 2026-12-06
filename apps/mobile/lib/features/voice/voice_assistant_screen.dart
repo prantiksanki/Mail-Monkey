@@ -524,6 +524,13 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
 
   void _exit() => context.canPop() ? context.pop() : context.go(Routes.home);
 
+  /// Past assistant conversations (list, reopen, rename, delete) — the same
+  /// history as the web assistant panel.
+  void _openHistory() {
+    unawaited(_stopSpeaking());
+    unawaited(context.push(Routes.aiAssistant));
+  }
+
   @override
   Widget build(BuildContext context) => PopScope(
     // The system back gesture leaves the voice page first.
@@ -716,6 +723,12 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
               ),
               Expanded(
                 child: Text('Assistant', textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+              ),
+              IconButton(
+                key: const ValueKey('chat-history'),
+                tooltip: 'Chat history',
+                icon: const Icon(Icons.history),
+                onPressed: _openHistory,
               ),
               IconButton(tooltip: 'Close assistant', icon: const Icon(Icons.close), onPressed: _exit),
             ],
