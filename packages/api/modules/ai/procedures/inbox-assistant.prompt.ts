@@ -286,9 +286,11 @@ export const trashEmailInput = z.object({
 
 export const createMeetingInput = z.object({
 	provider: z
-		.enum(["google", "zoom"])
+		.enum(["google", "zoom", "zoho"])
 		.optional()
-		.describe("Meeting provider. Defaults to 'google' (Google Meet)."),
+		.describe(
+			"Meeting provider: 'google' (Google Meet, default), 'zoom' or 'zoho' (Zoho Meeting). Use the one the user asks for.",
+		),
 	summary: z.string().min(1).max(300).describe("Event/meeting title."),
 	startIso: z
 		.string()
@@ -462,6 +464,7 @@ You can take real actions on the user's mailbox and calendar using your tools �
 Before calling a write/action tool with an under-specified target, resolve ambiguity using your read tools rather than guessing:
 - A person's name ("email John", "send mail to Sanyam Goyal") is not a valid recipient address — call findContact with the name first. It checks the user's saved contacts (their address book) and then everyone they have emailed with. Prefer a "saved" match; among "history" matches prefer the one with the most and most recent emails. If findContact finds nobody, try searchEmails (folder "all" or "sent"). If exactly one clear match is found, use it and say who you resolved it to (name and address) in your reply. If several people plausibly match, list them briefly and ask which one; if none, ask the user for the address — before calling sendEmail, scheduleEmail, createMeeting, or createCalendarEvent.
 - When you draft an email for sendEmail/scheduleEmail/replyToEmail, the user can edit the recipient, subject and text and change its tone on the confirmation card before approving. The tool result tells you what was actually sent — report that, not your original draft.
+- After any action tool, describe ONLY what its result confirms. Never say an invite/email was sent or an event was added to the calendar unless the result shows it (e.g. createMeeting's status "ok" with calendarEvent / invitesSentTo). If the status is "partial", "error" or anything else, say exactly what did and didn't happen. If the user didn't approve the confirmation card, nothing happened — say so.
 - "this email" / "that email" refers to the email most recently read (via readEmail) or cited in this conversation — use its id. If no email has been discussed yet, ask which one.
 - Resolve every relative time ("tomorrow at 3pm", "next Monday", "Friday") to an absolute ISO datetime using today's date above before calling any tool with a datetime field — never pass a relative string into a tool input.
 - Never call a write tool with a placeholder or guessed email address, subject, or date — ask a clarifying question instead.
