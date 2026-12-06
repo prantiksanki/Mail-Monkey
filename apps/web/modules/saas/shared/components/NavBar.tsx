@@ -46,6 +46,7 @@ import {
 	PaletteIcon,
 	PanelLeftCloseIcon,
 	PanelLeftOpenIcon,
+	PlaneIcon,
 	PlugIcon,
 	PlusIcon,
 	SendIcon,
@@ -413,6 +414,11 @@ export function NavBar() {
 			label: "General",
 			href: "/app/settings/general",
 			icon: Settings2Icon,
+		},
+		{
+			label: "Off Duty",
+			href: "/app/settings/off-duty",
+			icon: PlaneIcon,
 		},
 		{
 			label: "Integrations",
