@@ -1,4 +1,3 @@
-import { getAllPosts } from "@marketing/blog/utils/lib/posts";
 import { getBaseUrl } from "@repo/utils";
 import { allLegalPages } from "content-collections";
 import type { MetadataRoute } from "next";
@@ -22,18 +21,6 @@ const staticPages = [
 		lastModified: "2026-07-28",
 	},
 	{
-		path: "/blog",
-		priority: 0.7,
-		changeFrequency: "weekly" as const,
-		lastModified: "2026-07-28",
-	},
-	{
-		path: "/about",
-		priority: 0.7,
-		changeFrequency: "monthly" as const,
-		lastModified: "2026-07-28",
-	},
-	{
 		path: "/contact",
 		priority: 0.5,
 		changeFrequency: "monthly" as const,
@@ -45,17 +32,9 @@ const staticPages = [
 		changeFrequency: "monthly" as const,
 		lastModified: "2026-07-28",
 	},
-	{
-		path: "/integrations/zoom",
-		priority: 0.6,
-		changeFrequency: "monthly" as const,
-		lastModified: "2026-08-23",
-	},
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-	const posts = await getAllPosts();
-
 	return [
 		...staticPages.map(
 			({ path, priority, changeFrequency, lastModified }) => ({
@@ -65,14 +44,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 				priority,
 			}),
 		),
-		...posts
-			.filter((post) => post.published)
-			.map((post) => ({
-				url: new URL(`/blog/${post.path}`, baseUrl).href,
-				lastModified: new Date(post.date),
-				changeFrequency: "monthly" as const,
-				priority: 0.6,
-			})),
 		...allLegalPages.map((page) => ({
 			url: new URL(`/legal/${page.path}`, baseUrl).href,
 			lastModified: new Date(page.lastUpdated ?? Date.now()),

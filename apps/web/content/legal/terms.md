@@ -4,7 +4,7 @@ description: The terms and conditions governing your use of Mail Monkey.
 lastUpdated: "2026-09-21"
 ---
 
-These Terms and Conditions ("Terms") govern your use of Mail Monkey, a service operated by the Mail Monkey team ("we", "us", or "our"). By accessing or using Mail Monkey, you agree to be bound by these Terms. If you do not agree, do not use the service.
+These Terms and Conditions ("Terms") govern your use of Mail Monkey, a service operated by PopPush AI ("we", "us", or "our"). By accessing or using Mail Monkey, you agree to be bound by these Terms. If you do not agree, do not use the service.
 
 ---
 
@@ -52,7 +52,7 @@ We reserve the right to investigate and take appropriate action against violatio
 
 ## 5. Intellectual property
 
-Mail Monkey, including its software, design, branding, trademarks, and content, is owned by the Mail Monkey team or its licensors. These Terms do not grant you any right, title, or interest in Mail Monkey' intellectual property except the limited right to use the service as described.
+Mail Monkey, including its software, design, branding, trademarks, and content, is owned by PopPush AI or its licensors. These Terms do not grant you any right, title, or interest in Mail Monkey' intellectual property except the limited right to use the service as described.
 
 You retain ownership of your email data and content. By using Mail Monkey, you grant us a limited license to process your data solely as necessary to provide and improve the service.
 
@@ -68,7 +68,7 @@ Mail Monkey integrates with third-party services including Google Gmail, Microso
 
 To the maximum extent permitted by applicable law:
 
-- Mail Monkey and the Mail Monkey team shall not be liable for any indirect, incidental, special, consequential, or punitive damages, including loss of profits, data, business opportunities, or goodwill
+- Mail Monkey and PopPush AI shall not be liable for any indirect, incidental, special, consequential, or punitive damages, including loss of profits, data, business opportunities, or goodwill
 - Our total liability for any claim arising from or relating to these Terms or the service shall not exceed the amount you paid us in the 12 months preceding the claim
 - We are not liable for damages resulting from: your misuse of the service, unauthorized access to your account, third-party service failures, or events beyond our reasonable control
 
@@ -78,7 +78,7 @@ Some jurisdictions do not allow certain limitations of liability. In those juris
 
 ## 8. Indemnification
 
-You agree to indemnify and hold harmless the Mail Monkey team, its officers, directors, employees, and agents from any claims, damages, losses, or expenses (including reasonable legal fees) arising from:
+You agree to indemnify and hold harmless PopPush AI, its officers, directors, employees, and agents from any claims, damages, losses, or expenses (including reasonable legal fees) arising from:
 
 - Your violation of these Terms
 - Your use of Mail Monkey
@@ -137,7 +137,7 @@ The updated Terms will carry a revised "Last updated" date. Continued use of Mai
 
 ## 12. General provisions
 
-- **Entire agreement:** These Terms, together with our Privacy Policy and Cookie Policy, constitute the entire agreement between you and the Mail Monkey team regarding Mail Monkey
+- **Entire agreement:** These Terms, together with our Privacy Policy and Cookie Policy, constitute the entire agreement between you and PopPush AI regarding Mail Monkey
 - **Severability:** If any provision of these Terms is found unenforceable, the remaining provisions remain in full effect
 - **No waiver:** Our failure to enforce any right or provision does not constitute a waiver
 - **Assignment:** You may not assign your rights under these Terms without our written consent. We may assign these Terms to an affiliate or in connection with a merger or acquisition
@@ -148,5 +148,5 @@ The updated Terms will carry a revised "Last updated" date. Continued use of Mai
 
 If you have questions about these Terms, please contact us at:
 
-**The Mail Monkey team**
+**PopPush AI**
 Email: `support@mailmonkey.app`

@@ -1,5 +1,4 @@
 "use client";
-import { authClient } from "@repo/auth/client";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import {
@@ -7,6 +6,7 @@ import {
 	oAuthProviders,
 } from "@saas/auth/constants/oauth-providers";
 import { useUserAccountsQuery } from "@saas/auth/lib/api";
+import { linkSocial } from "@saas/auth/lib/link-social";
 import { SettingsItem } from "@saas/shared/components/SettingsItem";
 import { CheckCircle2Icon, LinkIcon, UnlinkIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -30,7 +30,7 @@ export function ConnectedAccountsBlock() {
 	const linkProvider = (provider: OAuthProvider) => {
 		const callbackURL = window.location.href;
 		if (!isProviderLinked(provider)) {
-			authClient.linkSocial({
+			linkSocial({
 				provider,
 				callbackURL,
 			});

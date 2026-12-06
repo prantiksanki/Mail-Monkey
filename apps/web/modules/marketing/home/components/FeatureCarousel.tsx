@@ -24,7 +24,7 @@ interface MockupVisualProps {
 
 function MockupVisual({ src, width, height, alt }: MockupVisualProps) {
 	return (
-		<div className="relative h-[260px] w-full overflow-hidden rounded-2xl border border-[#d8e6fb] bg-gradient-to-br from-[#eef4ff] to-[#e2edff]">
+		<div className="relative h-[260px] w-full overflow-hidden rounded-2xl border border-white/90 bg-white shadow-lg">
 			<Image
 				src={src}
 				alt={alt}
@@ -159,26 +159,33 @@ export function FeatureCarousel() {
 					{cards.map((card) => (
 						<article
 							key={card.key}
-							className="flex w-[85vw] shrink-0 snap-start flex-col rounded-[1.75rem] border border-[#dce8fb] bg-gradient-to-b from-white to-[#f5f9ff] p-6 shadow-[0_24px_60px_-30px_rgba(15,42,90,0.35)] sm:w-[440px] sm:p-7"
+							className="relative flex w-[85vw] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-[2rem] border border-primary/10 bg-[#edf5fc]/80 p-6 shadow-[0_20px_50px_-25px_rgba(15,42,90,0.14)] transition-all hover:border-primary/25 hover:shadow-[0_25px_60px_-20px_rgba(6,99,218,0.2)] sm:w-[440px] sm:p-7"
 						>
-							<span className="mb-3 text-[11px] font-bold uppercase tracking-[0.22em] text-primary">
-								{card.eyebrow}
-							</span>
-							<h3 className="mb-2.5 font-sans text-[26px] font-semibold leading-[1.1] tracking-tight text-slate-900">
-								{card.title}
-							</h3>
-							<p className="mb-5 text-[14px] leading-[1.6] text-slate-600">
-								{card.description}
-							</p>
+							{/* Adobe x Semrush Diagonal Hatch Corner Pattern (Bottom Right - Seamless Inset) */}
+							<div className="diagonal-hatch-card-br pointer-events-none absolute inset-0 z-0" />
 
-							<div className="mb-6 flex-1">{card.visual}</div>
+							<div className="relative z-10">
+								<span className="mb-3 inline-block text-[11px] font-bold uppercase tracking-[0.22em] text-primary">
+									{card.eyebrow}
+								</span>
+								<h3 className="mb-2.5 font-sans text-[26px] font-semibold leading-[1.1] tracking-tight text-slate-900">
+									{card.title}
+								</h3>
+								<p className="mb-5 text-[14px] leading-[1.6] text-slate-600">
+									{card.description}
+								</p>
+							</div>
 
-							<div className="flex flex-wrap items-center gap-3">
+							<div className="relative z-10 mb-6 flex-1">
+								{card.visual}
+							</div>
+
+							<div className="relative z-10 flex flex-wrap items-center gap-3">
 								<LocaleLink
 									href={card.href}
 									prefetch
 									className={cn(
-										"inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-[13px] font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:no-underline",
+										"inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-5 py-2.5 text-[13px] font-semibold text-slate-700 shadow-xs transition-colors hover:border-slate-300 hover:bg-white hover:no-underline",
 									)}
 								>
 									Learn more

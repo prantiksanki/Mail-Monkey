@@ -226,6 +226,72 @@ function rulesAreMissingAiInstructions(
 	return rules.every((rule) => !rule.condition.aiInstructions);
 }
 
+/**
+ * Turn a natural-language description into validated rule definitions (several
+ * per prompt are supported). Persists nothing. Shared by the web compile
+ * procedure and the Telegram agent.
+ */
+export async function compileRulesFromPrompt(prompt: string) {
+	const makeUserPrompt = (userInput: string, retry = false) => {
+		const retryHint = retry
+			? `\n\nIMPORTANT: The user's request describes email content types or categories, not just senders. You MUST write aiInstructions for rules that filter by content. An empty aiInstructions means the rule matches ALL emails from that sender with no content filtering — only do this if that's what the user wants.\n`
+			: "";
+
+		return `<user_input>
+${userInput}
+</user_input>
+
+<task>
+Convert the user input into email management rules following the schema and examples.
+For each rule, decide: does the user want to match ALL emails from a sender, or only specific TYPES of emails? If specific types, write aiInstructions.${retryHint}
+</task>`;
+	};
+
+	const runCompiler = async (userPrompt: string) => {
+		const generate = () =>
+			generateWithSarvam({
+				schema: RULE_ZOD_SCHEMA,
+				temperature: 0.1,
+				system: SYSTEM_PROMPT,
+				prompt: userPrompt,
+			});
+
+		let object: Awaited<ReturnType<typeof generate>>;
+		try {
+			object = await generate();
+		} catch (error) {
+			// Retry once on transient schema-mismatch — a single bad
+			// generation shouldn't surface as a hard error to the user.
+			logger.warn("Rule compilation retry after schema mismatch", {
+				error: error instanceof Error ? error.message : error,
+			});
+			object = await generate();
+		}
+		return transformResponse(object);
+	};
+
+	// First attempt
+	let transformed = await runCompiler(makeUserPrompt(prompt));
+
+	// Safety net: retry if the prompt likely needs AI conditions but none were generated
+	if (
+		promptLikelyNeedsAiInstructions(prompt) &&
+		rulesAreMissingAiInstructions(transformed.rules)
+	) {
+		logger.warn("AI instructions likely missing, retrying with hint", {
+			prompt: prompt,
+		});
+		transformed = await runCompiler(makeUserPrompt(prompt, true));
+	}
+
+	// Filter out rules with empty actions before validation
+	const validatedRules = transformed.rules
+		.filter((rule) => rule.actions.length > 0)
+		.map((rule) => CreateRuleSchema.parse(rule));
+
+	return { rules: validatedRules };
+}
+
 export const compileRules = protectedProcedure
 	.use(userExpensiveLimiter)
 	.route({
@@ -259,71 +325,7 @@ export const compileRules = protectedProcedure
 		}
 
 		try {
-			const makeUserPrompt = (userInput: string, retry = false) => {
-				const retryHint = retry
-					? `\n\nIMPORTANT: The user's request describes email content types or categories, not just senders. You MUST write aiInstructions for rules that filter by content. An empty aiInstructions means the rule matches ALL emails from that sender with no content filtering — only do this if that's what the user wants.\n`
-					: "";
-
-				return `<user_input>
-${userInput}
-</user_input>
-
-<task>
-Convert the user input into email management rules following the schema and examples.
-For each rule, decide: does the user want to match ALL emails from a sender, or only specific TYPES of emails? If specific types, write aiInstructions.${retryHint}
-</task>`;
-			};
-
-			const runCompiler = async (userPrompt: string) => {
-				const generate = () =>
-					generateWithSarvam({
-						schema: RULE_ZOD_SCHEMA,
-						temperature: 0.1,
-						system: SYSTEM_PROMPT,
-						prompt: userPrompt,
-					});
-
-				let object: Awaited<ReturnType<typeof generate>>;
-				try {
-					object = await generate();
-				} catch (error) {
-					// Retry once on transient schema-mismatch — a single bad
-					// generation shouldn't surface as a hard error to the user.
-					logger.warn(
-						"Rule compilation retry after schema mismatch",
-						{
-							error:
-								error instanceof Error ? error.message : error,
-						},
-					);
-					object = await generate();
-				}
-				return transformResponse(object);
-			};
-
-			// First attempt
-			let transformed = await runCompiler(makeUserPrompt(input.prompt));
-
-			// Safety net: retry if the prompt likely needs AI conditions but none were generated
-			if (
-				promptLikelyNeedsAiInstructions(input.prompt) &&
-				rulesAreMissingAiInstructions(transformed.rules)
-			) {
-				logger.warn(
-					"AI instructions likely missing, retrying with hint",
-					{ prompt: input.prompt },
-				);
-				transformed = await runCompiler(
-					makeUserPrompt(input.prompt, true),
-				);
-			}
-
-			// Filter out rules with empty actions before validation
-			const validatedRules = transformed.rules
-				.filter((rule) => rule.actions.length > 0)
-				.map((rule) => CreateRuleSchema.parse(rule));
-
-			return { rules: validatedRules };
+			return await compileRulesFromPrompt(input.prompt);
 		} catch (error) {
 			logger.error("Failed to compile rules:", { error });
 			throw new ORPCError("INTERNAL_SERVER_ERROR", {

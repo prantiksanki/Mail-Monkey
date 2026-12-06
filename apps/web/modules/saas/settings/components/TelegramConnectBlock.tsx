@@ -1,16 +1,13 @@
 "use client";
 
+import { ArrowFillButton } from "@repo/ui/components/arrow-fill-button";
 import { Button } from "@repo/ui/components/button";
-import { SettingsItem } from "@saas/shared/components/SettingsItem";
-import {
-	CheckCircle2Icon,
-	MessageCircleIcon,
-	PowerIcon,
-	RefreshCwIcon,
-} from "lucide-react";
+import { PowerIcon, RefreshCwIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "react-qr-code";
 import { toast } from "sonner";
+
+import { IntegrationPanel, SOFT_BUTTON } from "./IntegrationUi";
 
 type TelegramStatus = {
 	connected: boolean;
@@ -182,66 +179,38 @@ export function TelegramConnectBlock() {
 	const displayName = status?.username || fallbackName || "Telegram";
 
 	return (
-		<SettingsItem title="Telegram briefing">
-			<div className="flex flex-col gap-4">
-				<div className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-border bg-background/40 px-4 py-3">
-					<div className="flex min-w-0 items-center gap-3">
-						<MessageCircleIcon className="size-5 shrink-0 text-primary" />
-						<div className="min-w-0">
-							<p className="m-0 truncate text-sm font-medium">
-								{loading
-									? "Checking Telegram"
-									: status?.connected
-										? displayName
-										: "Not connected"}
-							</p>
-							<p className="m-0 text-xs text-foreground/60">
-								{status?.connected
-									? `${status.dailyDigestTime} - ${status.timezone}`
-									: "Daily inbox digest"}
-							</p>
-						</div>
-					</div>
-					{status?.connected && (
-						<CheckCircle2Icon className="size-5 shrink-0 text-success" />
-					)}
-				</div>
-
-				{connectUrl && (
-					<div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-background/40 p-4">
-						<div className="rounded-lg bg-white p-3">
-							<QRCode value={connectUrl} size={160} />
-						</div>
-						<p className="text-center text-xs text-foreground/60">
-							Scan with your phone camera to open Telegram
-						</p>
-						<a
-							href={connectUrl}
-							target="_blank"
-							rel="noopener noreferrer"
-							className="text-xs text-primary underline underline-offset-2"
-						>
-							Or open on this device →
-						</a>
-						<p className="text-center text-xs text-foreground/40">
-							Link expires in 15 minutes
-						</p>
-					</div>
-				)}
-
-				<div className="flex flex-wrap gap-2">
-					<Button
+		<IntegrationPanel
+			logo="/images/telegram-logo.svg"
+			name="Telegram briefing"
+			tone={status?.connected && status.enabled ? "on" : "off"}
+			status={
+				loading
+					? "Checking..."
+					: status?.connected
+						? status.enabled
+							? "Connected"
+							: "Paused"
+						: "Not connected"
+			}
+			description={
+				status?.connected
+					? `${displayName} · ${status.dailyDigestTime} - ${status.timezone}`
+					: "Daily inbox digest"
+			}
+			footer={
+				<>
+					<ArrowFillButton
 						type="button"
 						onClick={createLink}
 						loading={connecting}
 						disabled={loading}
 					>
-						<MessageCircleIcon className="size-4" />
 						{status?.connected ? "Reconnect" : "Connect"}
-					</Button>
+					</ArrowFillButton>
 					<Button
 						type="button"
-						variant="outline"
+						variant="ghost"
+						className={SOFT_BUTTON}
 						onClick={loadStatus}
 						disabled={loading || connecting}
 					>
@@ -252,6 +221,7 @@ export function TelegramConnectBlock() {
 						<Button
 							type="button"
 							variant="ghost"
+							className={SOFT_BUTTON}
 							onClick={pauseDelivery}
 							disabled={connecting}
 						>
@@ -263,6 +233,7 @@ export function TelegramConnectBlock() {
 						<Button
 							type="button"
 							variant="ghost"
+							className={SOFT_BUTTON}
 							onClick={resumeDelivery}
 							disabled={connecting}
 						>
@@ -270,8 +241,30 @@ export function TelegramConnectBlock() {
 							Resume
 						</Button>
 					)}
+				</>
+			}
+		>
+			{connectUrl && (
+				<div className="mt-4 flex flex-col items-center gap-3 rounded-2xl bg-muted/60 p-4">
+					<div className="rounded-lg bg-white p-3">
+						<QRCode value={connectUrl} size={160} />
+					</div>
+					<p className="text-center text-xs text-foreground/60">
+						Scan with your phone camera to open Telegram
+					</p>
+					<a
+						href={connectUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="text-xs text-primary underline underline-offset-2"
+					>
+						Or open on this device →
+					</a>
+					<p className="text-center text-xs text-foreground/40">
+						Link expires in 15 minutes
+					</p>
 				</div>
-			</div>
-		</SettingsItem>
+			)}
+		</IntegrationPanel>
 	);
 }

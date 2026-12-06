@@ -1,6 +1,5 @@
 "use client";
 
-import { authClient } from "@repo/auth/client";
 import { config as authConfig } from "@repo/auth/config";
 import type { MailboxType } from "@repo/database/prisma/zod";
 import { canConnectMailbox } from "@repo/payments/lib/plan-limits";
@@ -10,39 +9,27 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "@repo/ui/components/accordion";
+import { ArrowFillButton } from "@repo/ui/components/arrow-fill-button";
 import { Button } from "@repo/ui/components/button";
+import { linkSocial } from "@saas/auth/lib/link-social";
 import { DisconnectMailboxDialog } from "@saas/mailboxes/components/DisconnectMailboxDialog";
 import { useMailboxesQuery } from "@saas/mailboxes/lib/api";
 import { usePurchases } from "@saas/payments/hooks/purchases";
-import { SettingsItem } from "@saas/shared/components/SettingsItem";
 import { CheckIcon, StarIcon, Trash2Icon } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useFormatter } from "next-intl";
 import { useEffect, useState } from "react";
-import { siGooglecalendar, siGooglemeet, siZoho, siZoom } from "simple-icons";
 import { toast } from "sonner";
+import { config } from "@/config";
+import { IntegrationsHero } from "./IntegrationsHero";
+import {
+	CALENDAR_FEATURES,
+	IntegrationPanel,
+	IntegrationSection,
+	SOFT_BUTTON,
+} from "./IntegrationUi";
 import { TelegramConnectBlock } from "./TelegramConnectBlock";
-
-function BrandIcon({
-	icon,
-	className,
-}: {
-	icon: { path: string; hex: string };
-	className?: string;
-}) {
-	return (
-		<svg
-			role="img"
-			viewBox="0 0 24 24"
-			className={className}
-			fill={`#${icon.hex}`}
-			aria-hidden="true"
-		>
-			<path d={icon.path} />
-		</svg>
-	);
-}
+import { WhatsAppConnectBlock } from "./WhatsAppConnectBlock";
 
 type ProviderKey = "GOOGLE" | "OUTLOOK";
 
@@ -96,16 +83,18 @@ export function IntegrationsSettings() {
 			authConfig.mailboxes.defaultCallbackPath,
 			window.location.origin,
 		).toString();
-		authClient.linkSocial({ provider: oauthProvider, callbackURL });
+		linkSocial({ provider: oauthProvider, callbackURL });
 	};
 
 	return (
-		<>
-			<SettingsItem
+		<div className="flex flex-col gap-10">
+			<IntegrationsHero mailboxCount={mailboxes.length} />
+
+			<IntegrationSection
 				title="Email"
 				description="Connect email to get high-quality draft replies in your tone and a categorized inbox."
 			>
-				<div className="grid gap-4 sm:grid-cols-2">
+				<div className="grid gap-4 md:grid-cols-2">
 					{(Object.keys(PROVIDER_META) as ProviderKey[]).map(
 						(provider) => {
 							const meta = PROVIDER_META[provider];
@@ -115,35 +104,24 @@ export function IntegrationsSettings() {
 							const isConnected = connectedMailboxes.length > 0;
 
 							return (
-								<div
+								<IntegrationPanel
 									key={provider}
-									className="flex flex-col gap-4 rounded-2xl border border-border bg-background/40 p-4"
-								>
-									<div className="flex items-center justify-between gap-3">
-										<div className="flex min-w-0 items-center gap-3">
-											<Image
-												src={meta.logo}
-												alt=""
-												width={28}
-												height={28}
-												className="size-7 shrink-0 object-contain"
-												aria-hidden="true"
-											/>
-											<div className="min-w-0">
-												<p className="text-sm font-medium text-foreground">
-													{meta.name}
-												</p>
-												<p className="text-xs text-foreground">
-													{isConnected
-														? `${connectedMailboxes.length} account${connectedMailboxes.length > 1 ? "s" : ""} connected`
-														: "Not connected"}
-												</p>
-											</div>
-										</div>
-										<Button
+									logo={meta.logo}
+									name={meta.name}
+									tone={isConnected ? "on" : "off"}
+									status={
+										isConnected
+											? `${connectedMailboxes.length} account${connectedMailboxes.length > 1 ? "s" : ""} connected`
+											: "Not connected"
+									}
+									description={
+										isConnected
+											? undefined
+											: meta.description
+									}
+									footer={
+										<ArrowFillButton
 											type="button"
-											variant="neoPrimary"
-											size="sm"
 											disabled={!canAddMore}
 											loading={connecting === provider}
 											onClick={() =>
@@ -153,30 +131,24 @@ export function IntegrationsSettings() {
 											{isConnected
 												? "Connect another"
 												: "Connect"}
-										</Button>
-									</div>
-
-									{!isConnected && (
-										<p className="text-xs text-foreground">
-											{meta.description}
-										</p>
-									)}
-
+										</ArrowFillButton>
+									}
+								>
 									{connectedMailboxes.map(
 										(mailbox: MailboxType) => (
 											<div
 												key={mailbox.id}
-												className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5"
+												className="mt-2 flex items-center justify-between gap-3 rounded-2xl bg-muted/60 px-3 py-2.5"
 											>
 												<div className="flex min-w-0 items-center gap-2.5">
 													<span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-success">
 														<CheckIcon className="size-3.5 text-success-foreground" />
 													</span>
 													<div className="min-w-0">
-														<p className="truncate text-sm font-medium text-foreground">
+														<p className="truncate font-medium text-foreground text-sm">
 															{mailbox.email}
 														</p>
-														<p className="text-xs text-foreground">
+														<p className="text-muted-foreground text-xs">
 															Connected{" "}
 															{format.dateTime(
 																new Date(
@@ -193,7 +165,7 @@ export function IntegrationsSettings() {
 												<button
 													type="button"
 													aria-label={`Disconnect ${mailbox.email}`}
-													className="flex size-8 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted hover:text-destructive"
+													className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-card hover:text-destructive"
 													onClick={() =>
 														setDisconnecting({
 															id: mailbox.id,
@@ -206,14 +178,14 @@ export function IntegrationsSettings() {
 											</div>
 										),
 									)}
-								</div>
+								</IntegrationPanel>
 							);
 						},
 					)}
 				</div>
 
 				{!canAddMore && (
-					<div className="mt-4 flex items-center gap-2 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-foreground">
+					<div className="mt-4 flex items-center gap-2 rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-foreground text-sm">
 						<StarIcon className="size-4 shrink-0 text-warning" />
 						<span>
 							Want more accounts?{" "}
@@ -239,91 +211,41 @@ export function IntegrationsSettings() {
 						mailboxEmail={disconnecting.email}
 					/>
 				)}
-			</SettingsItem>
+			</IntegrationSection>
 
-			<TelegramConnectBlock />
 			<MessagingIntegrations />
 			<CalendarIntegrations />
+			<AiConnectorsIntegrations />
 			<IntegrationsFaq />
-		</>
-	);
-}
-
-interface IntegrationCardProps {
-	icon: React.ReactNode;
-	name: string;
-	status: string;
-	action: React.ReactNode;
-	description?: string;
-}
-
-function IntegrationCard({
-	icon,
-	name,
-	status,
-	action,
-	description,
-}: IntegrationCardProps) {
-	return (
-		<div className="flex flex-col gap-4 rounded-2xl border border-border bg-background/40 p-4">
-			<div className="flex items-center justify-between gap-3">
-				<div className="flex min-w-0 items-center gap-3">
-					<span className="flex size-7 shrink-0 items-center justify-center text-foreground">
-						{icon}
-					</span>
-					<div className="min-w-0">
-						<p className="text-sm font-medium text-foreground">
-							{name}
-						</p>
-						<p className="text-xs text-foreground">{status}</p>
-					</div>
-				</div>
-				{action}
-			</div>
-			{description && (
-				<p className="text-xs text-foreground">{description}</p>
-			)}
 		</div>
 	);
 }
 
-// Telegram itself is rendered by <TelegramConnectBlock /> (full connect + QR)
-// above this section; here we only surface the other, not-yet-available chat
-// destinations.
+// Telegram and WhatsApp bring their own connect and QR flows; Slack is not
+// available yet.
 function MessagingIntegrations() {
 	return (
-		<SettingsItem
+		<IntegrationSection
 			title="Messaging"
 			description="Get inbox activity and briefings delivered to your favorite chat apps."
 		>
-			<div className="grid gap-4 sm:grid-cols-2">
-				<IntegrationCard
-					icon={
-						<Image
-							src="/images/slack-logo.svg"
-							alt=""
-							width={24}
-							height={24}
-							className="size-6 object-contain"
-							aria-hidden="true"
-						/>
-					}
+			<div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+				<TelegramConnectBlock />
+				<WhatsAppConnectBlock />
+				<IntegrationPanel
+					logo="/images/slack-logo.svg"
 					name="Slack"
+					tone="soon"
 					status="Coming soon"
 					description="Send inbox alerts and daily summaries to a Slack channel."
-					action={
-						<Button
-							type="button"
-							variant="neoPrimary"
-							size="sm"
-							disabled
-						>
+					footer={
+						<ArrowFillButton type="button" disabled>
 							Connect
-						</Button>
+						</ArrowFillButton>
 					}
 				/>
 			</div>
-		</SettingsItem>
+		</IntegrationSection>
 	);
 }
 
@@ -340,12 +262,12 @@ function MessagingIntegrations() {
 function MeetingProviderCard({
 	providerId,
 	name,
-	icon,
+	logo,
 	description,
 }: {
 	providerId: "zoom" | "zoho";
 	name: string;
-	icon: { path: string; hex: string };
+	logo: string;
 	description: string;
 }) {
 	const [status, setStatus] = useState<{
@@ -381,7 +303,7 @@ function MeetingProviderCard({
 			// better-auth 1.7 rewrote generic-oauth as a first-class social
 			// provider (PR #9069): `oauth2.link({ providerId })` is replaced
 			// by the same `linkSocial({ provider })` used above for Google.
-			await authClient.linkSocial({ provider: providerId, callbackURL });
+			await linkSocial({ provider: providerId, callbackURL });
 			// On success the browser redirects to the provider; if it returns here
 			// (e.g. an error), drop the busy state so the button is usable again.
 			setBusy(false);
@@ -414,9 +336,10 @@ function MeetingProviderCard({
 	};
 
 	return (
-		<IntegrationCard
-			icon={<BrandIcon icon={icon} className="size-6" />}
+		<IntegrationPanel
+			logo={logo}
 			name={name}
+			tone={connected ? "on" : "off"}
 			status={
 				status === null
 					? "Checking..."
@@ -427,28 +350,26 @@ function MeetingProviderCard({
 							: "Not connected"
 			}
 			description={description}
-			action={
+			footer={
 				connected ? (
 					<Button
 						type="button"
-						variant="outline"
-						size="sm"
+						variant="ghost"
+						className={SOFT_BUTTON}
 						loading={busy}
 						onClick={disconnect}
 					>
 						Disconnect
 					</Button>
 				) : (
-					<Button
+					<ArrowFillButton
 						type="button"
-						variant="neoPrimary"
-						size="sm"
 						loading={busy}
 						disabled={!configured}
 						onClick={connect}
 					>
 						Connect
-					</Button>
+					</ArrowFillButton>
 				)
 			}
 		/>
@@ -471,46 +392,19 @@ function CalendarIntegrations() {
 			authConfig.mailboxes.defaultCallbackPath,
 			window.location.origin,
 		).toString();
-		authClient.linkSocial({ provider: "google", callbackURL });
+		linkSocial({ provider: "google", callbackURL });
 	};
 
 	return (
-		<SettingsItem
-			title="Calendar"
+		<IntegrationSection
+			title="Calendar and meetings"
 			description="Connect a calendar to automatically detect meeting invites and scheduling emails."
 		>
-			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-				<IntegrationCard
-					icon={
-						<BrandIcon icon={siGooglecalendar} className="size-6" />
-					}
-					name="Google Calendar"
-					status={
-						hasGoogle
-							? "Connected via Gmail"
-							: "Connect Gmail first"
-					}
-					description={
-						hasGoogle
-							? "Meeting invites and scheduling emails are detected from your Google Calendar. Reconnect to grant calendar access."
-							: "Connect a Gmail account above to use its Google Calendar."
-					}
-					action={
-						<Button
-							type="button"
-							variant="neoPrimary"
-							size="sm"
-							disabled={!hasGoogle}
-							loading={reconnecting}
-							onClick={enableGoogleMeet}
-						>
-							{hasGoogle ? "Reconnect" : "Connect"}
-						</Button>
-					}
-				/>
-				<IntegrationCard
-					icon={<BrandIcon icon={siGooglemeet} className="size-6" />}
+			<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+				<IntegrationPanel
+					logo="/images/googlemeet-logo.svg"
 					name="Google Meet"
+					tone={hasGoogle ? "on" : "off"}
 					status={
 						hasGoogle
 							? "Connected via Gmail"
@@ -521,57 +415,76 @@ function CalendarIntegrations() {
 							? "AI can create Google Meet links from your inbox. Reconnect to grant calendar access."
 							: "Connect a Gmail account above to enable Google Meet."
 					}
-					action={
-						<Button
+					footer={
+						<ArrowFillButton
 							type="button"
-							variant="neoPrimary"
-							size="sm"
 							disabled={!hasGoogle}
 							loading={reconnecting}
 							onClick={enableGoogleMeet}
 						>
 							{hasGoogle ? "Reconnect" : "Connect"}
-						</Button>
-					}
-				/>
-				<IntegrationCard
-					icon={
-						<Image
-							src="/images/outlook-logo.png"
-							alt=""
-							width={24}
-							height={24}
-							className="size-6 object-contain"
-							aria-hidden="true"
-						/>
-					}
-					name="Outlook"
-					status="Coming soon"
-					action={
-						<Button
-							type="button"
-							variant="neoPrimary"
-							size="sm"
-							disabled
-						>
-							Connect
-						</Button>
+						</ArrowFillButton>
 					}
 				/>
 				<MeetingProviderCard
 					providerId="zoom"
 					name="Zoom"
-					icon={siZoom}
+					logo="/images/zoom-mark.svg"
 					description="Create Zoom meeting links from your inbox when drafting replies."
 				/>
 				<MeetingProviderCard
 					providerId="zoho"
 					name="Zoho Meeting"
-					icon={siZoho}
+					logo="/images/zoho-logo.svg"
 					description="Create Zoho Meeting links from your inbox when drafting replies."
 				/>
+				<IntegrationPanel
+					logo="/images/outlook-logo.png"
+					name="Outlook Calendar"
+					features={CALENDAR_FEATURES}
+					tone="soon"
+					status="Coming soon"
+					description="Detect invites and scheduling emails from your Outlook calendar."
+					footer={
+						<ArrowFillButton type="button" disabled>
+							Connect
+						</ArrowFillButton>
+					}
+				/>
 			</div>
-		</SettingsItem>
+		</IntegrationSection>
+	);
+}
+
+// Not a connect/disconnect flow like the cards above — MCP access is granted
+// per AI client (Claude, ChatGPT, etc.) through that client's own connector
+// UI, not from here. This card just points people at the setup guide.
+function AiConnectorsIntegrations() {
+	return (
+		<IntegrationSection
+			title="AI assistants"
+			description="Let Claude, ChatGPT, and other MCP-compatible AI clients read and act on your mailbox, with scopes you approve."
+		>
+			<div className="grid gap-4">
+				<IntegrationPanel
+					logo="/images/Claude_AI_symbol.svg"
+					name="MCP connector"
+					tone="on"
+					status="New"
+					description="Connect an AI client to Mail Monkey and grant only the permissions you choose."
+					footer={
+						config.docsLink ? (
+							<ArrowFillButton
+								href={`${config.docsLink}/mcp`}
+								target="_blank"
+							>
+								Setup guide
+							</ArrowFillButton>
+						) : undefined
+					}
+				/>
+			</div>
+		</IntegrationSection>
 	);
 }
 
@@ -601,20 +514,25 @@ const FAQ_ITEMS: FaqItem[] = [
 
 function IntegrationsFaq() {
 	return (
-		<SettingsItem
+		<IntegrationSection
 			title="FAQ"
 			description="Common questions about connecting accounts and integrations."
 		>
-			<Accordion type="single" collapsible className="w-full">
-				{FAQ_ITEMS.map((item) => (
-					<AccordionItem key={item.question} value={item.question}>
-						<AccordionTrigger>{item.question}</AccordionTrigger>
-						<AccordionContent className="text-foreground">
-							{item.answer}
-						</AccordionContent>
-					</AccordionItem>
-				))}
-			</Accordion>
-		</SettingsItem>
+			<div className="rounded-3xl border border-border bg-card px-5">
+				<Accordion type="single" collapsible className="w-full">
+					{FAQ_ITEMS.map((item) => (
+						<AccordionItem
+							key={item.question}
+							value={item.question}
+						>
+							<AccordionTrigger>{item.question}</AccordionTrigger>
+							<AccordionContent className="text-foreground">
+								{item.answer}
+							</AccordionContent>
+						</AccordionItem>
+					))}
+				</Accordion>
+			</div>
+		</IntegrationSection>
 	);
 }

@@ -28,31 +28,24 @@ export function Logo({
 		);
 	}
 
-	// Full logo (mascot + wordmark + tagline). The dark variant has the navy
-	// "Mail" and tagline recoloured to white so it stays legible on dark themes.
-	// Size it with a height class, e.g. className="h-12".
 	return (
 		<span
-			className={cn("flex h-10 shrink-0 items-center", className)}
-			role="img"
-			aria-label="Mail Monkey"
+			className={cn(
+				"flex items-center gap-2 font-semibold text-foreground leading-none",
+				className,
+			)}
 		>
 			<img
-				src="/images/mailmonkey-logo.png"
+				src="/images/logo-mark-32.png"
 				alt=""
-				width={640}
-				height={248}
-				className="h-full w-auto dark:hidden"
+				width={32}
+				height={32}
+				className="size-8 shrink-0"
 				aria-hidden="true"
 			/>
-			<img
-				src="/images/mailmonkey-logo-dark.png"
-				alt=""
-				width={640}
-				height={248}
-				className="hidden h-full w-auto dark:block"
-				aria-hidden="true"
-			/>
+			<span className="text-xl font-semibold tracking-[-0.03em]">
+				Mail Monkey
+			</span>
 		</span>
 	);
 }

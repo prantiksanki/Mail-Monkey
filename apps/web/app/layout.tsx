@@ -91,6 +91,7 @@ export default async function RootLayout({ children }: PropsWithChildren) {
 							"@context": "https://schema.org",
 							"@type": "Organization",
 							name: "Mail Monkey",
+							alternateName: "Mail Monkey",
 							url: baseUrl,
 							logo: {
 								"@type": "ImageObject",
@@ -100,11 +101,25 @@ export default async function RootLayout({ children }: PropsWithChildren) {
 							},
 							description:
 								"AI-powered email management platform for Gmail and Outlook. Smart triage, inbox automation, and AI-drafted replies for professionals.",
+							foundingDate: "2026",
+							foundingLocation: "Bengaluru, India",
+							parentOrganization: {
+								"@type": "Organization",
+								name: "Mail Monkey",
+								url: "https://mailmonkey.app",
+							},
+							address: {
+								"@type": "PostalAddress",
+								addressLocality: "Bengaluru",
+								addressRegion: "Karnataka",
+								addressCountry: "IN",
+							},
 							contactPoint: {
 								"@type": "ContactPoint",
 								contactType: "customer support",
 								url: `${baseUrl}/contact`,
 							},
+							sameAs: ["https://x.com/mailmonkey"],
 						}),
 					}}
 				/>

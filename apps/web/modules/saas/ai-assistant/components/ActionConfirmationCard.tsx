@@ -66,6 +66,20 @@ function summarize(toolName: string, input: ToolInput): string {
 			return "Permanently delete this email";
 		case "trashEmail":
 			return "Move this email to trash";
+		case "createRules": {
+			const rules = Array.isArray(input.rules) ? input.rules : [];
+			const names = rules
+				.map((r) => (r as { name?: string }).name)
+				.filter(Boolean)
+				.join(", ");
+			return `Create ${rules.length} rule${rules.length === 1 ? "" : "s"}${names ? `: ${names}` : ""}`;
+		}
+		case "deleteRule":
+			return "Delete this rule permanently";
+		case "deleteLabel":
+			return `Delete the label "${String(input.label ?? "")}" (emails are kept)`;
+		case "applyRulesToExistingMail":
+			return `Run the selected rules on the last ${String(input.windowMonths ?? "")} month(s) of mail`;
 		case "archiveEmails": {
 			const count = Array.isArray(input.emailIds)
 				? input.emailIds.length
@@ -110,6 +124,17 @@ function summarize(toolName: string, input: ToolInput): string {
 function outcomeFor(
 	output: unknown,
 ): { ok: true } | { ok: false; message: string } {
+	if (
+		output &&
+		typeof output === "object" &&
+		(output as { success?: unknown }).success === false
+	) {
+		return {
+			ok: false,
+			message:
+				(output as { error?: string }).error || "This action failed.",
+		};
+	}
 	if (!output || typeof output !== "object" || !("status" in output)) {
 		return { ok: true };
 	}
@@ -158,6 +183,8 @@ function iconFor(toolName: string) {
 			return SendIcon;
 		case "deleteEmail":
 		case "trashEmail":
+		case "deleteRule":
+		case "deleteLabel":
 			return Trash2Icon;
 		case "archiveEmails":
 			return ArchiveIcon;

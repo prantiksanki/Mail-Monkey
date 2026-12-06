@@ -1,6 +1,5 @@
 "use client";
 
-import { authClient } from "@repo/auth/client";
 import { config as authConfig } from "@repo/auth/config";
 import type { MailboxType } from "@repo/database/prisma/zod";
 import { cn } from "@repo/ui";
@@ -13,6 +12,7 @@ import {
 	TooltipTrigger,
 } from "@repo/ui/components/tooltip";
 import { oAuthProviders } from "@saas/auth/constants/oauth-providers";
+import { linkSocial } from "@saas/auth/lib/link-social";
 import { useSelectedMailbox } from "@saas/mailboxes/lib/selected-mailbox-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, UnlinkIcon } from "lucide-react";
@@ -323,7 +323,7 @@ function ReconnectButton() {
 			authConfig.mailboxes.defaultCallbackPath,
 			window.location.origin,
 		).toString();
-		authClient.linkSocial({ provider: "google", callbackURL });
+		linkSocial({ provider: "google", callbackURL });
 	};
 
 	return (

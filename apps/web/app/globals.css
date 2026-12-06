@@ -136,3 +136,49 @@
 .email-html-editor .forwarded-body {
 	overflow-x: auto;
 }
+
+/* ── Adobe-Semrush style diagonal hatch patterns ──────────────────────────── */
+.diagonal-hatch-blue {
+	background: repeating-linear-gradient(
+		-45deg,
+		rgba(6, 99, 218, 0.18),
+		rgba(6, 99, 218, 0.18) 3.5px,
+		transparent 3.5px,
+		transparent 10.5px
+	);
+	mask-image: radial-gradient(circle 340px at top right, black 15%, transparent 72%);
+	-webkit-mask-image: radial-gradient(circle 340px at top right, black 15%, transparent 72%);
+}
+
+.diagonal-hatch-white {
+	background: repeating-linear-gradient(
+		-45deg,
+		rgba(255, 255, 255, 0.22),
+		rgba(255, 255, 255, 0.22) 3.5px,
+		transparent 3.5px,
+		transparent 10.5px
+	);
+	mask-image: radial-gradient(circle 340px at top right, black 15%, transparent 72%);
+	-webkit-mask-image: radial-gradient(circle 340px at top right, black 15%, transparent 72%);
+}
+
+.diagonal-hatch-card-br {
+	background: repeating-linear-gradient(
+		-45deg,
+		rgba(6, 99, 218, 0.18),
+		rgba(6, 99, 218, 0.18) 3.5px,
+		transparent 3.5px,
+		transparent 10.5px
+	);
+	mask-image: radial-gradient(circle 320px at bottom right, black 15%, transparent 70%);
+	-webkit-mask-image: radial-gradient(circle 320px at bottom right, black 15%, transparent 70%);
+}
+
+@keyframes connector-marquee {
+	from {
+		transform: translateX(-50%);
+	}
+	to {
+		transform: translateX(0);
+	}
+}

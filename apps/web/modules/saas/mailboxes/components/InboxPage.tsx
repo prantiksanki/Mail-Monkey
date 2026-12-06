@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@repo/ui";
+import { AiModeButton } from "@repo/ui/components/ai-mode-button";
 import { Button } from "@repo/ui/components/button";
 import {
 	DropdownMenu,
@@ -34,6 +35,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDebounceValue } from "usehooks-ts";
+import { fitEmailFrame } from "../lib/email-frame";
 import { buildEmailSrcDoc, buildForwardHtml } from "../lib/email-html";
 import {
 	useArchiveMessageMutation,
@@ -58,6 +60,7 @@ import {
 import { AiDraftPanel } from "./AiDraftPanel";
 import { ComposeDialog } from "./ComposeDialog";
 import { MailboxSwitcher } from "./MailboxSwitcher";
+import { PaneResizer, useListWidth } from "./PaneResizer";
 import { SenderDetailsPopover } from "./SenderDetailsPopover";
 
 function formatDate(iso: string) {
@@ -750,45 +753,43 @@ const MessageListItem = memo(function MessageListItem({
 			onMouseEnter={() => setActionsActive(true)}
 			onFocus={() => setActionsActive(true)}
 			className={cn(
-				"group relative flex w-full cursor-pointer items-start gap-3 border-b border-border px-4 py-3 text-left transition-colors",
-				isSelected ? "bg-foreground/[0.035]" : "hover:bg-muted/40",
-				isUnread && !isSelected ? "bg-foreground/[0.02]" : "",
+				"group relative mx-3 mt-3 block cursor-pointer rounded-xl border bg-card p-4 text-left transition-all @3xl:mt-2 @3xl:flex @3xl:items-center @3xl:gap-6 @3xl:py-3",
+				isSelected
+					? "border-primary/30 shadow-[0_18px_32px_-20px_rgba(40,20,90,0.45)]"
+					: "border-transparent hover:shadow-[0_14px_28px_-22px_rgba(40,20,90,0.5)]",
 			)}
 		>
-			<div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-xs font-semibold text-foreground">
-				{senderInitial(message.from)}
-			</div>
-			<div className="min-w-0 flex-1">
-				<div className="flex items-center justify-between gap-2">
-					<span
-						className={cn(
-							"truncate text-sm",
-							isUnread
-								? "font-semibold text-foreground"
-								: "text-muted-foreground",
-						)}
-					>
-						{cleanSenderName(message.from) || "(Unknown)"}
-					</span>
-					<span className="shrink-0 text-xs text-muted-foreground group-hover:opacity-0">
-						{formatDate(message.date)}
-					</span>
+			<div className="flex items-start gap-3 @3xl:w-[380px] @3xl:shrink-0">
+				<div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-soft font-medium text-primary-deep text-sm">
+					{senderInitial(message.from)}
 				</div>
-				<p
-					className={cn(
-						"truncate text-sm",
-						isUnread
-							? "font-medium text-foreground"
-							: "text-muted-foreground",
-					)}
-				>
-					{message.subject}
-				</p>
-				<p className="mt-0.5 truncate text-xs text-muted-foreground">
-					{message.snippet}
-				</p>
+				<div className="min-w-0 flex-1">
+					<div className="flex items-center justify-between gap-2">
+						<p
+							className={cn(
+								"truncate text-sm",
+								isUnread
+									? "font-bold text-foreground"
+									: "font-medium text-foreground/80",
+							)}
+						>
+							{message.subject}
+						</p>
+						<span className="shrink-0 pr-1 text-[11px] text-muted-foreground group-hover:opacity-0">
+							{formatDate(message.date)}
+						</span>
+					</div>
+					<p className="truncate text-muted-foreground text-xs">
+						{cleanSenderName(message.from) || "(Unknown)"}
+					</p>
+				</div>
+			</div>
+			<p className="mt-3 line-clamp-2 text-muted-foreground text-xs leading-relaxed @3xl:mt-0 @3xl:line-clamp-1 @3xl:min-w-0 @3xl:flex-1 @3xl:text-[13px]">
+				{message.snippet}
+			</p>
+			<div className="min-w-0 @3xl:shrink-0 @3xl:pr-3">
 				{labels.length > 0 && (
-					<div className="mt-1.5 flex flex-wrap gap-1">
+					<div className="mt-1.5 flex flex-wrap gap-1 @3xl:mt-0">
 						{labels.slice(0, 3).map((label) => (
 							<LabelChip key={label} label={label} />
 						))}
@@ -824,9 +825,11 @@ function MessageDetail({
 	onReply,
 	onForward,
 	onReadStateChange,
+	onAiReply,
 }: {
 	mailboxId: string;
 	messageId: string;
+	onAiReply: () => void;
 	onBack: () => void;
 	onReply: (to: string, subject: string) => void;
 	onReadStateChange: (id: string, isUnread: boolean) => void;
@@ -907,17 +910,8 @@ function MessageDetail({
 	// clipped to the initial min-height — which is what made them look like they
 	// loaded "partially, then fully".
 	const resizeIframe = useCallback(() => {
-		const iframe = iframeRef.current;
-		const doc = iframe?.contentDocument;
-		if (!iframe || !doc?.documentElement) {
-			return;
-		}
-		const h = Math.max(
-			doc.documentElement.scrollHeight,
-			doc.body?.scrollHeight ?? 0,
-		);
-		if (h > 0) {
-			iframe.style.height = `${h}px`;
+		if (iframeRef.current) {
+			fitEmailFrame(iframeRef.current);
 		}
 	}, []);
 
@@ -1182,63 +1176,40 @@ function MessageDetail({
 			</div>
 
 			<div className="flex-1 overflow-y-auto">
-				<div className="px-8 pb-4 pt-7">
-					<p className="mb-3 font-mono text-[11px] uppercase tracking-[0.28em] text-foreground">
-						Message
-					</p>
-					<h2 className="font-serif text-3xl font-normal leading-[1.05] text-foreground">
-						{data.subject || "(No subject)"}
-					</h2>
-				</div>
-
-				<div className="flex items-start justify-between gap-4 px-8 pb-5">
-					<SenderDetailsPopover
-						mailboxId={mailboxId}
-						messageId={messageId}
-						fallback={{
-							from: data.from,
-							fromEmail: data.fromEmail,
-							to: data.to || "Me",
-							subject: data.subject,
-							date: data.date,
-						}}
-					>
-						<div className="flex items-start gap-3">
-							<div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-sm font-semibold text-foreground">
-								{senderInitial(data.from)}
-							</div>
-							<div>
-								<p className="font-semibold text-sm text-foreground leading-tight">
+				<div className="flex items-start justify-between gap-4 px-8 pt-7 pb-5">
+					<div className="min-w-0">
+						<SenderDetailsPopover
+							mailboxId={mailboxId}
+							messageId={messageId}
+							fallback={{
+								from: data.from,
+								fromEmail: data.fromEmail,
+								to: data.to || "Me",
+								subject: data.subject,
+								date: data.date,
+							}}
+						>
+							<p className="text-left text-muted-foreground text-xs">
+								<span className="font-medium text-foreground">
 									{data.from}
-								</p>
-								<p className="text-xs text-muted-foreground mt-0.5">
-									To: {data.to || "Me"}
-								</p>
-							</div>
-						</div>
-					</SenderDetailsPopover>
-					<div className="flex items-center gap-2 shrink-0">
-						<span className="text-xs text-muted-foreground">
+								</span>{" "}
+								to{" "}
+								<span className="font-medium text-foreground">
+									{data.to || "Me"}
+								</span>
+							</p>
+						</SenderDetailsPopover>
+						<h2 className="mt-1.5 font-medium text-[28px] text-foreground leading-[1.15] tracking-[-0.02em]">
+							{data.subject || "(No subject)"}
+						</h2>
+					</div>
+					<div className="flex shrink-0 items-center gap-3">
+						<span className="hidden text-muted-foreground text-xs sm:inline">
 							{formatFullDate(data.date)}
 						</span>
-						<button
-							type="button"
-							aria-label="Reply"
-							onClick={() =>
-								onReply(data.fromEmail, data.subject)
-							}
-							className="flex h-8 w-8 items-center justify-center rounded-full border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground"
-						>
-							<ReplyIcon className="size-4" />
-						</button>
-						<button
-							type="button"
-							aria-label="Forward"
-							onClick={() => onForward(forwardSource)}
-							className="flex h-8 w-8 items-center justify-center rounded-full border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground"
-						>
-							<ForwardIcon className="size-4" />
-						</button>
+						<div className="flex size-10 items-center justify-center rounded-full bg-primary-soft font-medium text-primary-deep text-sm">
+							{senderInitial(data.from)}
+						</div>
 					</div>
 				</div>
 
@@ -1257,7 +1228,7 @@ function MessageDetail({
 							title="Email content"
 							sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
 							referrerPolicy="no-referrer"
-							className="w-full border-0 min-h-[400px] rounded"
+							className="min-h-[80px] w-full rounded border-0"
 							onLoad={handleIframeLoad}
 						/>
 					) : data.bodyText ? (
@@ -1272,23 +1243,31 @@ function MessageDetail({
 					)}
 				</div>
 
-				<div className="px-8 pb-10 flex gap-3">
-					<Button
-						variant="outline"
-						className="flex-1 gap-2 border-border bg-muted/60 text-foreground hover:bg-muted"
-						onClick={() => onReply(data.fromEmail, data.subject)}
-					>
-						<ReplyIcon className="size-4" />
-						Reply
-					</Button>
-					<Button
-						variant="outline"
-						className="flex-1 gap-2 border-border bg-muted/60 text-foreground hover:bg-muted"
-						onClick={() => onForward(forwardSource)}
-					>
-						<ForwardIcon className="size-4" />
-						Forward
-					</Button>
+				<div className="flex flex-wrap items-center justify-end gap-3 px-8 pr-24 pb-10">
+					<AiModeButton onClick={onAiReply}>AI reply</AiModeButton>
+					{[
+						{
+							label: "Reply",
+							icon: ReplyIcon,
+							onClick: () =>
+								onReply(data.fromEmail, data.subject),
+						},
+						{
+							label: "Forward",
+							icon: ForwardIcon,
+							onClick: () => onForward(forwardSource),
+						},
+					].map((action) => (
+						<button
+							key={action.label}
+							type="button"
+							onClick={action.onClick}
+							className="flex h-11 items-center gap-2 rounded-xl border border-border bg-card px-5 font-medium text-foreground text-sm shadow-[0_12px_24px_-18px_rgba(40,20,90,0.5)] transition-colors hover:border-primary/40 hover:text-primary"
+						>
+							<action.icon className="size-4" />
+							{action.label}
+						</button>
+					))}
 				</div>
 			</div>
 		</div>
@@ -1312,6 +1291,8 @@ export function InboxPage({ autoCompose = false }: { autoCompose?: boolean }) {
 	// "no mailbox" branch on mount so the server and first client render agree
 	// (both show the loading skeleton), avoiding a hydration mismatch.
 	const [mounted, setMounted] = useState(false);
+	const [isDraftOpen, setIsDraftOpen] = useState(false);
+	const [listWidth, setListWidth] = useListWidth();
 	useEffect(() => {
 		setMounted(true);
 	}, []);
@@ -1580,23 +1561,28 @@ export function InboxPage({ autoCompose = false }: { autoCompose?: boolean }) {
 	}
 
 	return (
-		<div className="-mx-4 -my-6 flex h-[calc(100vh-3.5rem)] overflow-hidden border border-border bg-card md:-mx-8 md:-my-8">
+		<div className="-mx-4 -my-6 flex h-[calc(100vh-3.5rem)] overflow-hidden bg-card md:-m-8 md:h-screen">
 			<div
+				style={
+					{ "--list-width": `${listWidth}px` } as React.CSSProperties
+				}
 				className={cn(
-					"flex flex-col border-r border-border h-full overflow-hidden bg-card",
-					selectedMessageId ? "hidden" : "flex-1",
+					"@container h-full flex-col overflow-hidden bg-muted/50",
+					selectedMessageId
+						? "hidden xl:flex xl:w-(--list-width) xl:shrink-0"
+						: "flex w-full",
 				)}
 			>
-				<div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
+				<div className="flex h-16 shrink-0 items-center justify-between gap-2 px-3">
 					<div className="flex min-w-0 shrink-0 items-center gap-3">
 						<div className="flex min-w-0 flex-col gap-0.5">
 							<MailboxSwitcher onSwitch={handleMailboxSwitch} />
-							<h1 className="min-w-0 truncate font-serif text-2xl font-normal leading-none">
+							<h1 className="min-w-0 truncate font-medium text-lg leading-none">
 								{folderLabel}
 							</h1>
 						</div>
 						{syncStatus && !syncStatus.complete && (
-							<p className="hidden shrink-0 items-center gap-1.5 text-xs text-muted-foreground lg:inline-flex">
+							<p className="hidden shrink-0 items-center gap-1.5 text-xs text-muted-foreground @3xl:inline-flex">
 								<RefreshCwIcon className="size-3 animate-spin" />
 								Importing… {syncStatus.syncedCount}
 							</p>
@@ -1604,7 +1590,7 @@ export function InboxPage({ autoCompose = false }: { autoCompose?: boolean }) {
 					</div>
 					{searchOpen && (
 						<div className="flex min-w-0 flex-1 justify-center">
-							<div className="relative w-full max-w-2xl">
+							<div className="relative w-full">
 								<SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 								<input
 									ref={searchInputRef}
@@ -1688,7 +1674,7 @@ export function InboxPage({ autoCompose = false }: { autoCompose?: boolean }) {
 				<div
 					ref={scrollContainerRef}
 					onScroll={maybeLoadMore}
-					className="flex-1 overflow-y-auto bg-card"
+					className="flex-1 overflow-y-auto pb-3"
 				>
 					{folder === "scheduled" ? (
 						<ScheduledList mailboxId={selectedMailboxId} />
@@ -1788,10 +1774,15 @@ export function InboxPage({ autoCompose = false }: { autoCompose?: boolean }) {
 
 			{selectedMessageId ? (
 				<>
+					<PaneResizer width={listWidth} onResize={setListWidth} />
 					<MessageDetail
 						mailboxId={selectedMailboxId}
 						messageId={selectedMessageId}
-						onBack={() => openMessage(null)}
+						onAiReply={() => setIsDraftOpen(true)}
+						onBack={() => {
+							setIsDraftOpen(false);
+							openMessage(null);
+						}}
 						onReadStateChange={handleReadStateChange}
 						onReply={(to, subject) =>
 							openCompose({ to, subject: `Re: ${subject}` })
@@ -1806,9 +1797,12 @@ export function InboxPage({ autoCompose = false }: { autoCompose?: boolean }) {
 					<AiDraftPanel
 						mailboxId={selectedMailboxId}
 						messageId={selectedMessageId}
-						onUseDraft={({ to, subject, body }) =>
-							openCompose({ to, subject, body })
-						}
+						open={isDraftOpen}
+						onOpenChange={setIsDraftOpen}
+						onUseDraft={({ to, subject, body }) => {
+							setIsDraftOpen(false);
+							openCompose({ to, subject, body });
+						}}
 					/>
 				</>
 			) : null}

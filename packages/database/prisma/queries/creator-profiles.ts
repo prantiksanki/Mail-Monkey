@@ -88,7 +88,7 @@ export async function getCreatorProfileByUserId(userId: string) {
 /** Public profile lookup: joins the enabled profile with its owning user's public fields. */
 export async function getPublicCreatorProfileByUsername(username: string) {
 	const user = await db.user.findUnique({
-		where: { username },
+		where: { username: username.toLowerCase() },
 		select: {
 			id: true,
 			name: true,
@@ -109,7 +109,7 @@ export async function getPublicCreatorProfileByUsername(username: string) {
 /** Same as above, but also loads the weekly availability windows for slot computation. */
 export async function getBookablePublicProfileByUsername(username: string) {
 	const user = await db.user.findUnique({
-		where: { username },
+		where: { username: username.toLowerCase() },
 		select: {
 			id: true,
 			name: true,

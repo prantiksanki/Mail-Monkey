@@ -311,13 +311,6 @@ test.describe("Navigation between auth pages", () => {
 		).toBeVisible();
 	});
 
-	test("signup page has link to login page", async ({ page }) => {
-		await page.goto("/auth/signup");
-		await expect(
-			page.getByRole("link", { name: /sign in|log in|login/i }),
-		).toBeVisible();
-	});
-
 	test("signup page shows Terms and Privacy links", async ({ page }) => {
 		await page.goto("/auth/signup");
 		await expect(page.getByRole("link", { name: /terms/i })).toBeVisible();

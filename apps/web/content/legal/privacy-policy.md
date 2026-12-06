@@ -6,15 +6,15 @@ lastUpdated: "2026-09-21"
 
 **Last updated: September 21, 2026**
 
-Mail Monkey is operated by the Mail Monkey team ("we", "us", or "our"). This Privacy Policy explains what personal data we collect, how we use it, with whom we share it, and your rights over it. By using Mail Monkey, you agree to the practices described in this policy.
+Mail Monkey is operated by PopPush AI ("we", "us", or "our"). This Privacy Policy explains what personal data we collect, how we use it, with whom we share it, and your rights over it. By using Mail Monkey, you agree to the practices described in this policy.
 
 ---
 
 ## 1. Who we are and how to contact us
 
-Mail Monkey is a product of the Mail Monkey team. If you have any questions about this Privacy Policy or wish to exercise your legal rights, please contact us at:
+Mail Monkey is a product of PopPush AI. If you have any questions about this Privacy Policy or wish to exercise your legal rights, please contact us at:
 
-**The Mail Monkey team**
+**PopPush AI**
 Email: `support@mailmonkey.app`
 
 ---
@@ -145,7 +145,7 @@ We do not sell personal information or Google user data. We share data only in t
 - **Service providers:** We share data with infrastructure, cloud hosting, database, and technology partners strictly to operate Mail Monkey. These providers are contractually prohibited from using your data for their own purposes.
 - **AI providers:** As described in Section 7 above, limited email content is shared with AI providers under strict no-training and zero-retention agreements.
 - **Legal compliance:** We may disclose data when required by law, court order, or a governmental authority.
-- **Business transfers:** If the Mail Monkey team is acquired or merges with another company, your data may be transferred. We will notify you before your data becomes subject to a different privacy policy.
+- **Business transfers:** If PopPush AI is acquired or merges with another company, your data may be transferred. We will notify you before your data becomes subject to a different privacy policy.
 
 We do not transfer Google user data to third parties for advertising, profiling, or any purpose other than providing or improving Mail Monkey.
 

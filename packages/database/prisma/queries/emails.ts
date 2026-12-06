@@ -498,3 +498,23 @@ export async function updateEmailCategory(
 		data: { category, categorizedAt: new Date() },
 	});
 }
+
+/**
+ * Strip label values (a label's display name and/or its Gmail id) from every
+ * email in the mailbox, e.g. after the label itself was deleted. Only the
+ * label is removed; the emails stay. Returns how many emails changed.
+ */
+export async function removeLabelFromMailboxEmails(
+	mailboxId: string,
+	values: string[],
+): Promise<number> {
+	if (values.length === 0) {
+		return 0;
+	}
+	return db.$executeRaw`
+		UPDATE email
+		SET "labelIds" = ARRAY(
+			SELECT l FROM unnest("labelIds") AS l WHERE NOT (l = ANY(${values}::text[]))
+		)
+		WHERE "mailboxId" = ${mailboxId} AND "labelIds" && ${values}::text[]`;
+}

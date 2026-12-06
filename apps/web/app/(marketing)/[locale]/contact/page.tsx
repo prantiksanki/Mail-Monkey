@@ -1,4 +1,5 @@
 import { ContactForm } from "@marketing/home/components/ContactForm";
+import { AsciiArt } from "@repo/ui/components/ascii-art";
 import { getBaseUrl } from "@repo/utils";
 import { BreadcrumbJsonLd } from "@shared/components/BreadcrumbJsonLd";
 import { getTranslations } from "next-intl/server";
@@ -33,6 +34,9 @@ export default async function ContactPage() {
 				]}
 			/>
 			<div className="mb-12 pt-8 text-center">
+				<div className="relative mb-8 h-64 overflow-hidden rounded-3xl bg-[#06070f]">
+					<AsciiArt preset="gate" />
+				</div>
 				<h1 className="mb-2 font-bold text-5xl">
 					{t("contact.title")}
 				</h1>

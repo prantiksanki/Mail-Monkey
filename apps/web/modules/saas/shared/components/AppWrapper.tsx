@@ -4,23 +4,28 @@ import { cn } from "@repo/ui";
 import { AiAssistantWidget } from "@saas/ai-assistant/components/AiAssistantWidget";
 import { SelectedMailboxProvider } from "@saas/mailboxes/lib/selected-mailbox-context";
 import { NavBar } from "@saas/shared/components/NavBar";
+import { usePathname } from "next/navigation";
 import type { PropsWithChildren } from "react";
 import { config } from "@/config";
 import { SidebarProvider, useSidebar } from "../lib/sidebar-context";
+import { hasSubPages } from "../lib/sidebar-sections";
 
 function AppContent({ children }: PropsWithChildren) {
 	const { useSidebarLayout } = config.saas;
 	const { isCollapsed } = useSidebar();
+	const hasPanel = hasSubPages(usePathname());
+	// Content only makes room for the second sidebar when it is showing.
+	const railOnly = isCollapsed || !hasPanel;
 
 	return (
 		<div className="bg-background h-screen overflow-hidden">
 			<NavBar />
 			<div
-				className={cn("flex h-screen max-md:pb-18", {
+				className={cn("flex h-screen", {
 					"md:ml-[var(--sidebar-width-collapsed)]":
-						useSidebarLayout && isCollapsed,
+						useSidebarLayout && railOnly,
 					"md:ml-[var(--sidebar-width)]":
-						useSidebarLayout && !isCollapsed,
+						useSidebarLayout && !railOnly,
 				})}
 			>
 				{/* Mobile top-bar offset */}

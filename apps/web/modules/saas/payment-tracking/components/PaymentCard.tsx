@@ -3,12 +3,27 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@repo/ui";
-import { Badge } from "@repo/ui/components/badge";
+import { AsciiArt } from "@repo/ui/components/ascii-art";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuTrigger,
+} from "@repo/ui/components/dropdown-menu";
+import {
+	KANBAN_CARD,
+	KanbanCardBody,
+	KanbanTag,
+} from "@repo/ui/components/kanban-board";
 import {
 	PAYMENT_TYPE_LABELS,
 	type PaymentCardListItem,
+	type PaymentKanbanStatus,
 } from "@saas/payment-tracking/lib/payment-tracking-api";
-import { MailIcon } from "lucide-react";
+import { CalendarIcon, MailIcon, MoreHorizontalIcon } from "lucide-react";
+
+import { formatMoney, STATUS_STYLE } from "./payment-style";
 
 function formatDate(iso: string): string {
 	return new Date(iso).toLocaleDateString(undefined, {
@@ -17,58 +32,20 @@ function formatDate(iso: string): string {
 	});
 }
 
-function formatAmount(
-	amount: number | null,
-	currency: string | null,
-): string | null {
-	if (amount === null) {
-		return null;
-	}
-	if (currency) {
-		try {
-			return new Intl.NumberFormat(undefined, {
-				style: "currency",
-				currency,
-			}).format(amount);
-		} catch {
-			// Unrecognized currency code — fall through to plain formatting.
-		}
-	}
-	return amount.toLocaleString(undefined, { maximumFractionDigits: 2 });
-}
-
-// Light per-card tint cycling through a fixed palette so adjacent cards read
-// as visually distinct at a glance, even when several share the same payment
-// type. Keyed by a hash of the card's id (stable across refetches/reorders)
-// rather than payment type, so e.g. three invoices don't all look identical.
-const CARD_COLOR_PALETTE = [
-	"bg-blue-50 border-blue-200 dark:bg-blue-950/30 dark:border-blue-900",
-	"bg-amber-50 border-amber-200 dark:bg-amber-950/30 dark:border-amber-900",
-	"bg-violet-50 border-violet-200 dark:bg-violet-950/30 dark:border-violet-900",
-	"bg-emerald-50 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900",
-	"bg-rose-50 border-rose-200 dark:bg-rose-950/30 dark:border-rose-900",
-	"bg-cyan-50 border-cyan-200 dark:bg-cyan-950/30 dark:border-cyan-900",
-	"bg-orange-50 border-orange-200 dark:bg-orange-950/30 dark:border-orange-900",
-	"bg-fuchsia-50 border-fuchsia-200 dark:bg-fuchsia-950/30 dark:border-fuchsia-900",
-];
-
-function cardColorFor(id: string): string {
-	let hash = 0;
-	for (let i = 0; i < id.length; i++) {
-		hash = (hash * 31 + id.charCodeAt(i)) | 0;
-	}
-	const index = Math.abs(hash) % CARD_COLOR_PALETTE.length;
-	return CARD_COLOR_PALETTE[index];
-}
-
 export function PaymentCard({
 	card,
 	onOpen,
+	onMove,
 	overlay = false,
+	tone,
 }: {
 	card: PaymentCardListItem;
 	onOpen: (id: string) => void;
+	/** Moves the card to another column from its menu. */
+	onMove?: (status: PaymentKanbanStatus) => void;
 	overlay?: boolean;
+	/** Colour of the card's artwork */
+	tone?: string;
 }) {
 	const {
 		attributes,
@@ -86,65 +63,126 @@ export function PaymentCard({
 				transition,
 			};
 
-	const amountLabel = formatAmount(card.amount, card.currency);
-	const isOverdue = card.kanbanStatus === "OVERDUE";
+	const priority = STATUS_STYLE[card.kanbanStatus];
+	const sender = card.merchant || card.fromEmail;
+	const type =
+		(PAYMENT_TYPE_LABELS as Record<string, string>)[card.paymentType] ??
+		card.paymentType;
 
 	return (
-		<button
-			type="button"
+		// biome-ignore lint/a11y/useSemanticElements: holds its own menu button, so it cannot be a button itself
+		<div
 			ref={overlay ? undefined : setNodeRef}
 			style={style}
 			{...(overlay ? {} : attributes)}
 			{...(overlay ? {} : listeners)}
+			role="button"
+			tabIndex={0}
 			onClick={() => onOpen(card.id)}
+			onKeyDown={(event) => {
+				if (
+					event.target === event.currentTarget &&
+					(event.key === "Enter" || event.key === " ")
+				) {
+					event.preventDefault();
+					onOpen(card.id);
+				}
+			}}
 			className={cn(
-				"w-full cursor-pointer rounded-lg border p-3 text-left shadow-sm transition-shadow hover:shadow-md",
-				cardColorFor(card.id),
-				isDragging && !overlay && "invisible",
-				overlay && "shadow-lg",
+				KANBAN_CARD,
+				"relative isolate overflow-hidden",
+				isDragging && !overlay && "opacity-40",
+				overlay && "rotate-2 shadow-2xl",
 			)}
 		>
-			<div className="flex items-center justify-between text-xs text-muted-foreground">
-				<span>Received: {formatDate(card.receivedAt)}</span>
-				{card.dueDate && (
+			{/* Faint artwork in the top corner; still, as there are many cards. */}
+			<div className="-z-10 pointer-events-none absolute inset-0 opacity-20 [mask-image:linear-gradient(215deg,black,transparent_62%)]">
+				<AsciiArt preset="violet" color={tone} bare still />
+			</div>
+			<KanbanCardBody
+				tags={
+					<>
+						<KanbanTag dot={priority.dot}>{type}</KanbanTag>
+						<KanbanTag className={priority.tag}>
+							{priority.priority}
+						</KanbanTag>
+					</>
+				}
+				menu={
+					onMove && (
+						<DropdownMenu>
+							<DropdownMenuTrigger asChild>
+								<button
+									type="button"
+									aria-label={`Move ${card.subject}`}
+									// Keep the menu from starting a drag or opening the card.
+									onPointerDown={(e) => e.stopPropagation()}
+									onKeyDown={(e) => e.stopPropagation()}
+									onClick={(e) => e.stopPropagation()}
+									className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+								>
+									<MoreHorizontalIcon className="size-4" />
+								</button>
+							</DropdownMenuTrigger>
+							<DropdownMenuContent
+								align="end"
+								onClick={(e) => e.stopPropagation()}
+							>
+								<DropdownMenuLabel>Move to</DropdownMenuLabel>
+								{(
+									Object.keys(
+										STATUS_STYLE,
+									) as PaymentKanbanStatus[]
+								)
+									.filter(
+										(status) =>
+											status !== card.kanbanStatus,
+									)
+									.map((status) => (
+										<DropdownMenuItem
+											key={status}
+											onSelect={() => onMove(status)}
+										>
+											{STATUS_STYLE[status].label}
+										</DropdownMenuItem>
+									))}
+							</DropdownMenuContent>
+						</DropdownMenu>
+					)
+				}
+				title={card.subject}
+				description={`From: ${sender}`}
+				highlight={
+					card.amount === null
+						? null
+						: formatMoney(card.amount, card.currency)
+				}
+				meta={
+					<>
+						<span className="flex items-center gap-1.5">
+							<CalendarIcon className="size-3.5" />
+							{card.dueDate
+								? `Due ${formatDate(card.dueDate)}`
+								: `Received ${formatDate(card.receivedAt)}`}
+						</span>
+						<span
+							className="flex items-center gap-1.5"
+							title={card.mailboxEmail ?? undefined}
+						>
+							<MailIcon className="size-3.5" />
+							{card.provider === "GOOGLE" ? "Gmail" : "Outlook"}
+						</span>
+					</>
+				}
+				avatar={
 					<span
-						className={cn(
-							isOverdue && "font-semibold text-destructive",
-						)}
+						title={sender}
+						className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-soft font-semibold text-primary-deep text-xs uppercase"
 					>
-						Due: {formatDate(card.dueDate)}
+						{sender.trim().charAt(0)}
 					</span>
-				)}
-			</div>
-
-			<h3 className="mt-1.5 line-clamp-2 text-sm font-semibold text-foreground">
-				{card.subject}
-			</h3>
-
-			<div className="mt-2 flex items-center justify-between gap-2">
-				{amountLabel && (
-					<span className="text-base font-semibold text-foreground">
-						{amountLabel}
-					</span>
-				)}
-				<Badge status="info" className="shrink-0 normal-case">
-					{(PAYMENT_TYPE_LABELS as Record<string, string>)[
-						card.paymentType
-					] ?? card.paymentType}
-				</Badge>
-			</div>
-
-			<div className="mt-2 truncate text-xs text-muted-foreground">
-				From: {card.merchant || card.fromEmail}
-			</div>
-
-			<div className="mt-2 flex items-center gap-1.5 border-t border-border pt-2 text-xs text-muted-foreground">
-				<MailIcon className="size-3.5 shrink-0" />
-				<span className="truncate">
-					{card.provider === "GOOGLE" ? "Gmail" : "Outlook"} ·{" "}
-					{card.mailboxEmail}
-				</span>
-			</div>
-		</button>
+				}
+			/>
+		</div>
 	);
 }

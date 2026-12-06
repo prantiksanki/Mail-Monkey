@@ -205,6 +205,21 @@
 				"rules": "Rules running",
 				"uptime": "Uptime"
 			}
+		},
+		"consent": {
+			"title": "{clientName} wants to access your mailbox",
+			"description": "Review what you're about to allow, then approve or deny.",
+			"scopes": {
+				"mailRead": "Read your email",
+				"mailSend": "Send email on your behalf"
+			},
+			"allow": "Allow",
+			"deny": "Deny",
+			"invalid": {
+				"title": "This request can't be verified",
+				"message": "This consent link is invalid or has expired. Go back to the app you were connecting and try again."
+			},
+			"error": "Something went wrong. Please try again."
 		}
 	},
 	"blog": {
@@ -430,23 +445,30 @@
 		"notifications": {
 			"accountSetupFailed": "We are sorry, but we were unable to set up your account. Please try again later.",
 			"rulesSetupFailed": "We couldn't save your starter rules. Please try again.",
-			"applyFailed": "We couldn't run your rules on recent emails. You can still continue — your rules are saved."
+			"applyFailed": "We couldn't run your rules on recent emails. You can still continue — your rules are saved.",
+			"preferencesSaveFailed": "We couldn't save your preferences. Please try again."
 		},
 		"step": "Step {step} of {total} · {label}",
 		"stepLabels": {
-			"profile": "Your profile",
-			"mailboxes": "Connected inbox",
+			"profile": "Welcome",
+			"mailboxes": "Connect email",
 			"rules": "Starter rules",
-			"apply": "Watch it work"
+			"apply": "Watch it work",
+			"tasks": "What Pops handles",
+			"tone": "Email tone",
+			"priorities": "What matters most",
+			"workingHours": "Working hours",
+			"permissions": "Permissions",
+			"complete": "Setup complete"
 		},
 		"stepNav": {
 			"profile": {
-				"title": "Your profile",
+				"title": "Welcome",
 				"description": "Confirm your name and avatar."
 			},
 			"mailboxes": {
-				"title": "Connected inbox",
-				"description": "Gmail is linked. Add more anytime."
+				"title": "Connect email",
+				"description": "Connect with Google or Microsoft."
 			},
 			"rules": {
 				"title": "Starter rules",
@@ -455,20 +477,44 @@
 			"apply": {
 				"title": "Watch it work",
 				"description": "We'll apply your rules to your last 10 emails."
+			},
+			"tasks": {
+				"title": "What Pops handles",
+				"description": "Select all that apply."
+			},
+			"tone": {
+				"title": "Email tone",
+				"description": "Choose your preferred style."
+			},
+			"priorities": {
+				"title": "What matters most",
+				"description": "Choose your priorities."
+			},
+			"workingHours": {
+				"title": "Working hours",
+				"description": "Timezone, working days and hours."
+			},
+			"permissions": {
+				"title": "Permissions",
+				"description": "Draft only, ask before, or send automatically."
+			},
+			"complete": {
+				"title": "Setup complete",
+				"description": "Your inbox assistant is ready."
 			}
 		},
 		"title": "Set up your account",
 		"profile": {
-			"eyebrow": "Your profile",
-			"heading": "let's get you <accent>set up</accent>.",
+			"eyebrow": "Welcome to Mail Monkey",
+			"heading": "your inbox, finally <accent>under control</accent>.",
 			"description": "We pulled these from your Google account. Change anything you'd like before we move on.",
 			"continue": "Continue"
 		},
 		"mailboxes": {
-			"eyebrow": "Connected inbox",
+			"eyebrow": "Connect email",
 			"heading": "your inbox is <accent>connected</accent>.",
 			"description": "Mail Monkey runs on top of Gmail. Your rules evaluate email server-side — we never store contents.",
-			"connected": "Connected",
+			"connected": "Connected successfully",
 			"provider": {
 				"google": "Gmail",
 				"outlook": "Outlook",
@@ -485,7 +531,14 @@
 				"title": "Need to connect another account?",
 				"description": "You can add more mailboxes anytime from the dashboard — each one keeps its own rules."
 			},
-			"continue": "Continue"
+			"continue": "Continue",
+			"capabilities": {
+				"title": "Pops can help you with:",
+				"readAndOrganize": "Read & organize emails",
+				"summarize": "Summarize conversations",
+				"draftReplies": "Draft replies",
+				"findImportant": "Find important messages"
+			}
 		},
 		"rules": {
 			"eyebrow": "Starter rules",
@@ -534,6 +587,119 @@
 				"skipped": "no match",
 				"error": "error"
 			}
+		},
+		"saveAndContinue": "Save & Continue",
+		"tasks": {
+			"eyebrow": "What should Pops handle?",
+			"heading": "what should Pops take <accent>off your plate</accent>?",
+			"description": "Select all that apply.",
+			"options": {
+				"INBOX": {
+					"name": "Inbox",
+					"description": "Sort and prioritize emails"
+				},
+				"SUMMARIES": {
+					"name": "Summaries",
+					"description": "Get the important stuff at a glance"
+				},
+				"REPLIES": {
+					"name": "Replies",
+					"description": "Draft responses for you"
+				},
+				"SCHEDULING": {
+					"name": "Scheduling",
+					"description": "Find times and set up meetings"
+				},
+				"FOLLOW_UPS": {
+					"name": "Follow-ups",
+					"description": "Keep track of unanswered emails"
+				}
+			}
+		},
+		"tone": {
+			"eyebrow": "Teach Pops your email style",
+			"heading": "how should Pops <accent>sound</accent>?",
+			"description": "Pick the style closest to how you write.",
+			"options": {
+				"PROFESSIONAL": {
+					"name": "Professional",
+					"description": "Clear & polished"
+				},
+				"CASUAL": {
+					"name": "Casual",
+					"description": "Relaxed & conversational"
+				},
+				"FORMAL": {
+					"name": "Formal",
+					"description": "Structured & respectful"
+				},
+				"FRIENDLY": {
+					"name": "Friendly",
+					"description": "Warm & personal"
+				}
+			},
+			"learnFromWriting": {
+				"label": "Learn from my previous emails",
+				"description": "Pops can analyze your writing style to make drafts sound more like you."
+			}
+		},
+		"priorities": {
+			"eyebrow": "What matters most?",
+			"heading": "what should Pops <accent>prioritize</accent>?",
+			"description": "Choose what matters most to you.",
+			"options": {
+				"CLIENTS": "Clients & customers",
+				"WORK": "Work & projects",
+				"MEETINGS": "Meetings",
+				"PEOPLE": "Important people",
+				"DEADLINES": "Deadlines & follow-ups",
+				"PERSONAL": "Personal emails"
+			}
+		},
+		"workingHours": {
+			"eyebrow": "Your working hours",
+			"heading": "when are you usually <accent>available</accent>?",
+			"description": "Pops will use these preferences when suggesting meeting times.",
+			"timezone": "Timezone",
+			"timezoneDescription": "Automatically detected. Change it if this isn't right.",
+			"days": "Working days",
+			"dayShort": {
+				"0": "Sun",
+				"1": "Mon",
+				"2": "Tue",
+				"3": "Wed",
+				"4": "Thu",
+				"5": "Fri",
+				"6": "Sat"
+			},
+			"start": "Start time",
+			"end": "End time"
+		},
+		"permissions": {
+			"eyebrow": "Pops' permissions",
+			"heading": "how much should Pops <accent>do on its own</accent>?",
+			"description": "Choose how much autonomy Pops has when acting on your behalf. You can change this anytime.",
+			"options": {
+				"DRAFT_ONLY": {
+					"name": "Draft only",
+					"description": "Pops writes drafts; you always review and send."
+				},
+				"ASK_BEFORE_SENDING": {
+					"name": "Ask before sending",
+					"description": "Pops asks for a quick confirmation before sending."
+				},
+				"AUTO_SEND": {
+					"name": "Send automatically",
+					"description": "Pops sends on its own for things it's confident about."
+				}
+			}
+		},
+		"complete": {
+			"eyebrow": "Setup complete",
+			"heading": "your inbox assistant is <accent>ready</accent>.",
+			"description": "Pops is set up with your preferences. You can change any of these later from Settings.",
+			"summary": "Your inbox assistant is ready.",
+			"finish": "Go to Mail Monkey inbox"
 		}
 	},
 	"intelligence": {

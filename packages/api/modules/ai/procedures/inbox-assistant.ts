@@ -108,6 +108,7 @@ import {
 	toolEditsInput,
 	trashEmailInput,
 } from "./inbox-assistant.prompt";
+import { createRuleTools } from "./inbox-assistant.rule-tools";
 
 /** Trim an email row to the fields the model needs — never ships bodies. */
 function toEmailSummary(e: {
@@ -287,6 +288,12 @@ export const inboxAssistant = protectedProcedure
 			// forcing a final text answer.
 			stopWhen: stepCountIs(6),
 			tools: {
+				// Automation rules and labels: create/toggle/delete/backfill.
+				...createRuleTools({
+					userId: context.user.id,
+					mailbox,
+					mailboxId,
+				}),
 				// ── Read-only data tools (server-executed) ──────────────────
 				findContact: tool({
 					description:

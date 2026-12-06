@@ -53,13 +53,13 @@ export function RulesPageHeader({
 	return (
 		<div className="flex flex-col gap-6 pb-8 lg:flex-row lg:items-end lg:justify-between">
 			<div className="min-w-0">
-				<p className="font-mono text-foreground text-xs uppercase tracking-wider">
+				<p className="font-medium text-primary text-xs uppercase tracking-[0.18em]">
 					{t("rules.pageHeader.eyebrow")}
 				</p>
-				<h1 className="mt-2 text-balance font-serif font-normal text-4xl leading-[1.05] tracking-tight md:text-5xl">
+				<h1 className="mt-2 text-balance font-semibold text-4xl leading-[1.05] tracking-[-0.03em]">
 					{t("rules.title")}
 				</h1>
-				<p className="mt-3 max-w-xl text-foreground text-sm">
+				<p className="mt-3 max-w-xl text-muted-foreground text-sm">
 					{totalCount === 0
 						? t("rules.pageHeader.subtitleEmpty")
 						: t("rules.pageHeader.subtitle", {
@@ -71,15 +71,15 @@ export function RulesPageHeader({
 
 			<div className="flex flex-col gap-3 lg:items-end">
 				<div className="flex flex-wrap items-center gap-2">
-					<span className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary-soft px-3 py-1 font-mono text-primary-deep text-xs uppercase tracking-wider">
+					<span className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary-soft px-3 py-1 font-medium text-primary-deep text-xs">
 						<span className="size-1.5 rounded-full bg-primary" />
 						{t("rules.pageHeader.active", { count: activeCount })}
 					</span>
-					<span className="inline-flex items-center gap-2 rounded-full border border-border bg-muted px-3 py-1 font-mono text-foreground text-xs uppercase tracking-wider">
+					<span className="inline-flex items-center gap-2 rounded-full border border-border bg-muted px-3 py-1 font-medium text-foreground text-xs">
 						{t("rules.pageHeader.paused", { count: pausedCount })}
 					</span>
 					{isAllScope ? (
-						<span className="inline-flex items-center gap-2 rounded-full border border-border bg-muted px-3 py-1 font-mono text-foreground text-xs uppercase tracking-wider">
+						<span className="inline-flex items-center gap-2 rounded-full border border-border bg-muted px-3 py-1 font-medium text-foreground text-xs">
 							{watchEnabled
 								? "Watching on at least one inbox"
 								: "Not watching"}
@@ -90,7 +90,7 @@ export function RulesPageHeader({
 					) : (
 						<span
 							className={cn(
-								"inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs uppercase tracking-wider",
+								"inline-flex items-center gap-2 rounded-full border px-3 py-1 font-medium text-xs",
 								watchEnabled
 									? "border-primary/30 bg-primary-soft text-primary-deep"
 									: "border-border bg-muted text-foreground",
@@ -115,7 +115,12 @@ export function RulesPageHeader({
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2">
-					<Button asChild variant="neoPrimary" size="sm">
+					<Button
+						asChild
+						variant="outline"
+						size="sm"
+						className="rounded-lg"
+					>
 						<Link href="/app/rules/assistant">
 							<SparklesIcon className="size-4" />
 							{t("rules.createWithAi")}
@@ -124,7 +129,11 @@ export function RulesPageHeader({
 					{isAllScope ? (
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
-								<Button variant="neoPrimary" size="sm">
+								<Button
+									variant="primary"
+									size="sm"
+									className="rounded-lg"
+								>
 									<PlusIcon className="size-4" />
 									{t("rules.createRule")}
 									<ChevronDownIcon className="size-3.5" />
@@ -152,7 +161,8 @@ export function RulesPageHeader({
 						</DropdownMenu>
 					) : (
 						<Button
-							variant="neoPrimary"
+							variant="primary"
+							className="rounded-lg"
 							size="sm"
 							onClick={() => onCreate()}
 						>

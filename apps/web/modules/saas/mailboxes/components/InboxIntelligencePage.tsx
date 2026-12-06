@@ -1,9 +1,9 @@
 "use client";
 
-import { authClient } from "@repo/auth/client";
 import { config as authConfig } from "@repo/auth/config";
 import { Button } from "@repo/ui/components/button";
 import { Card } from "@repo/ui/components/card";
+import { linkSocial } from "@saas/auth/lib/link-social";
 import { useMailboxesQuery } from "@saas/mailboxes/lib/api";
 import { useRuleSuggestionsQuery } from "@saas/mailboxes/lib/rules-api";
 import { useSelectedMailbox } from "@saas/mailboxes/lib/selected-mailbox-context";
@@ -188,7 +188,7 @@ function ReconnectCard({ email }: { email: string }) {
 			authConfig.mailboxes.defaultCallbackPath,
 			window.location.origin,
 		).toString();
-		authClient.linkSocial({ provider: "google", callbackURL });
+		linkSocial({ provider: "google", callbackURL });
 	};
 
 	return (

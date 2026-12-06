@@ -1,12 +1,13 @@
 "use client";
 
-import { cn } from "@repo/ui";
 import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
 	DialogTitle,
 } from "@repo/ui/components/dialog";
+import { EmailDraft } from "@repo/ui/components/email-draft";
+import { FlowButton } from "@repo/ui/components/flow-button";
 import { useSession } from "@saas/auth/hooks/use-session";
 import {
 	formatElapsed,
@@ -16,17 +17,20 @@ import { orpcClient } from "@shared/lib/orpc-client";
 import { motion } from "framer-motion";
 import {
 	BriefcaseIcon,
-	CheckIcon,
 	CoffeeIcon,
-	CopyIcon,
 	HeartIcon,
 	Loader2Icon,
-	MailIcon,
 	ScrollTextIcon,
 	SparklesIcon,
 } from "lucide-react";
 import NextLink from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { toast } from "sonner";
 import { LoginPromptIllustration } from "./LoginPromptIllustration";
 import { type RibbonPhase, SpeechRibbon } from "./SpeechRibbon";
@@ -49,10 +53,6 @@ interface GeneratedDraft {
 
 /** Words per tick for the curved-trail reveal after transcription lands. */
 const REVEAL_INTERVAL_MS = 55;
-/** Characters per tick for the email typewriter. */
-const TYPE_CHARS_PER_TICK = 3;
-const TYPE_INTERVAL_MS = 16;
-
 function splitWords(text: string): string[] {
 	const trimmed = text.trim();
 	return trimmed ? trimmed.split(/\s+/) : [];
@@ -65,7 +65,6 @@ export function SpeakYourMind() {
 	const [drafts, setDrafts] = useState<GeneratedDraft[] | null>(null);
 	const [generating, setGenerating] = useState(false);
 	const [revealedCount, setRevealedCount] = useState(0);
-	const [typedBody, setTypedBody] = useState("");
 	const [showEditor, setShowEditor] = useState(false);
 	const [copied, setCopied] = useState(false);
 	const [showLoginPrompt, setShowLoginPrompt] = useState(false);
@@ -80,7 +79,6 @@ export function SpeakYourMind() {
 			(text) => {
 				// A fresh utterance invalidates the previous email.
 				setDrafts(null);
-				setTypedBody("");
 				setShowLoginPrompt(false);
 				generatedForRef.current = "";
 				setTranscript((prev) =>
@@ -138,25 +136,6 @@ export function SpeakYourMind() {
 		transcript,
 	]);
 
-	// Typewriter for the active draft body.
-	useEffect(() => {
-		if (!activeDraft) {
-			setTypedBody("");
-			return;
-		}
-		const full = activeDraft.body;
-		let i = 0;
-		setTypedBody("");
-		const id = setInterval(() => {
-			i += TYPE_CHARS_PER_TICK;
-			setTypedBody(full.slice(0, i));
-			if (i >= full.length) {
-				clearInterval(id);
-			}
-		}, TYPE_INTERVAL_MS);
-		return () => clearInterval(id);
-	}, [activeDraft]);
-
 	async function handleGenerate() {
 		const value = transcript.trim();
 		if (!value || generating) {
@@ -164,7 +143,6 @@ export function SpeakYourMind() {
 		}
 		setGenerating(true);
 		setDrafts(null);
-		setTypedBody("");
 		generatedForRef.current = value;
 		try {
 			const result = user
@@ -186,7 +164,7 @@ export function SpeakYourMind() {
 		}
 	}
 
-	function handleCopyEmail() {
+	function handleCopyEmail(body: string) {
 		if (!activeDraft) {
 			return;
 		}
@@ -198,7 +176,7 @@ export function SpeakYourMind() {
 			clearTimeout(copyTimeoutRef.current);
 		}
 		navigator.clipboard
-			.writeText(`Subject: ${activeDraft.subject}\n\n${activeDraft.body}`)
+			.writeText(`Subject: ${activeDraft.subject}\n\n${body}`)
 			.catch(() => {});
 		setCopied(true);
 		copyTimeoutRef.current = setTimeout(() => setCopied(false), 2000);
@@ -208,7 +186,6 @@ export function SpeakYourMind() {
 		setTranscript("");
 		setRevealedCount(0);
 		setDrafts(null);
-		setTypedBody("");
 		setShowEditor(false);
 		setShowLoginPrompt(false);
 		generatedForRef.current = "";
@@ -218,7 +195,6 @@ export function SpeakYourMind() {
 		setTranscript(value);
 		setRevealedCount(splitWords(value).length);
 		setDrafts(null);
-		setTypedBody("");
 		setShowLoginPrompt(false);
 		generatedForRef.current = "";
 	}
@@ -239,15 +215,9 @@ export function SpeakYourMind() {
 					? "done"
 					: "idle";
 
-	const isTyping =
-		!!activeDraft && typedBody.length < activeDraft.body.length;
-
 	return (
-		<section className="relative w-full overflow-hidden border-t border-border bg-background px-6 py-24 text-center sm:px-8">
-			<span className="inline-block rounded-full bg-primary px-5 py-2 text-xs font-bold uppercase tracking-[0.3em] text-primary-foreground">
-				AI voice interface
-			</span>
-			<h2 className="mx-auto mt-6 max-w-[20ch] font-[family-name:var(--font-bricolage)] text-[clamp(38px,7vw,64px)] font-extrabold leading-[1.02] tracking-[-0.02em] text-foreground">
+		<section className="[--color-primary-deep:#4c0e91] [--color-primary:#6a14c4] relative w-full overflow-hidden border-t border-border bg-background px-6 py-24 text-center sm:px-8">
+			<h2 className="mx-auto max-w-[20ch] font-[family-name:var(--font-bricolage)] text-[clamp(38px,7vw,64px)] font-extrabold leading-[1.02] tracking-[-0.02em] text-slate-950">
 				Don&rsquo;t type,{" "}
 				<span className="font-[family-name:var(--font-instrument)] font-normal italic text-primary">
 					just speak.
@@ -259,23 +229,22 @@ export function SpeakYourMind() {
 				pick.
 			</p>
 
-			<div className="mx-auto mt-8 flex max-w-[560px] flex-wrap justify-center gap-2">
+			<div className="mx-auto mt-8 flex max-w-[760px] flex-wrap justify-center gap-3">
 				{TONES.map(({ key, label, icon: Icon }) => (
-					<button
+					<FlowButton
 						key={key}
-						type="button"
+						text={label}
+						icon={<Icon className="size-4" />}
+						selected={tone === key}
 						onClick={() => setTone(key)}
 						disabled={generating}
-						className={cn(
-							"flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-							tone === key
-								? "border-primary bg-primary/10 text-primary-deep"
-								: "border-border bg-card text-foreground hover:bg-muted",
-						)}
-					>
-						<Icon className="size-4" />
-						{label}
-					</button>
+						className="px-7 sm:px-8"
+						style={
+							{
+								"--flow-color": "var(--color-primary)",
+							} as CSSProperties
+						}
+					/>
 				))}
 			</div>
 
@@ -354,74 +323,57 @@ export function SpeakYourMind() {
 					initial={{ opacity: 0, y: 16 }}
 					animate={{ opacity: 1, y: 0 }}
 					transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-					className="mx-auto mt-12 max-w-[680px] text-left"
+					className="mx-auto mt-12 flex max-w-[600px] justify-center text-left"
 				>
-					<div className="rounded-[1.5rem] border border-border bg-card p-6 shadow-[0_18px_50px_-32px_rgba(0,0,0,0.25)]">
-						<div className="mb-4 flex items-center gap-3 border-b border-border pb-4">
-							<span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-								<MailIcon className="size-4" />
+					{drafts && activeDraft ? (
+						<EmailDraft
+							// A new take starts a fresh card
+							key={drafts[0]?.body}
+							className="!max-w-full"
+							reference={activeDraft.subject || "Your email"}
+							account="Written from your voice note"
+							amount=""
+							status=""
+							agent="Mail Monkey"
+							contacts={[]}
+							attachment={null}
+							link={null}
+							tone={tone}
+							onToneChange={(id) => setTone(id as Tone)}
+							tones={TONES.flatMap(({ key, label }) => {
+								const draft = drafts.find(
+									(d) => d.tone === key,
+								);
+								return draft
+									? [
+											{
+												id: key,
+												label,
+												body: () => draft.body,
+											},
+										]
+									: [];
+							})}
+							primaryAction={{
+								label: copied ? "Copied!" : "Copy email",
+								onClick: handleCopyEmail,
+							}}
+							onDiscard={() => setShowLoginPrompt(false)}
+						/>
+					) : (
+						<div className="flex items-center gap-3 py-6 text-muted-foreground">
+							<Loader2Icon className="size-4 animate-spin text-primary" />
+							<span className="text-[13px]">
+								Writing your email…
 							</span>
-							<div className="min-w-0 flex-1">
-								<p className="font-mono text-[10px] uppercase tracking-[0.2em] text-primary">
-									{!drafts
-										? "Composing"
-										: isTyping
-											? "Writing…"
-											: "Ready to send"}
-								</p>
-								<p className="truncate font-medium text-foreground">
-									{activeDraft?.subject || "Your email"}
-								</p>
-							</div>
-
-							{drafts && (
-								<button
-									type="button"
-									onClick={handleCopyEmail}
-									aria-label="Copy email to clipboard"
-									className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-border bg-muted px-3 py-1.5 text-[13px] text-foreground transition hover:border-border-strong"
-								>
-									<span>{copied ? "Copied!" : "Copy"}</span>
-									<span className="relative size-4 shrink-0">
-										<CopyIcon
-											className={cn(
-												"absolute inset-0 size-4",
-												copied && "animate-fade-out",
-											)}
-										/>
-										<CheckIcon
-											className={cn(
-												"absolute inset-0 size-4 text-primary opacity-0",
-												copied && "animate-fade-in",
-											)}
-										/>
-									</span>
-								</button>
-							)}
 						</div>
-
-						{generating && !drafts ? (
-							<div className="flex items-center gap-3 py-6 text-muted-foreground">
-								<Loader2Icon className="size-4 animate-spin text-primary" />
-								<span className="text-[13px]">
-									Writing your email…
-								</span>
-							</div>
-						) : (
-							<p className="whitespace-pre-wrap text-[15px] leading-relaxed text-foreground">
-								{typedBody}
-								{isTyping && (
-									<span className="ml-0.5 inline-block h-[1.1em] w-[2px] translate-y-[2px] animate-pulse bg-primary align-middle" />
-								)}
-							</p>
-						)}
-					</div>
+					)}
 				</motion.div>
 			)}
 
 			<Dialog open={showLoginPrompt} onOpenChange={setShowLoginPrompt}>
 				<DialogContent
-					className="max-w-[420px] overflow-hidden border-none p-0 text-center shadow-[0_30px_80px_-20px_rgba(0,0,0,0.35)]"
+					className="[--color-primary-deep:#4c0e91] [--color-primary:#6a14c4] max-w-[420px] overflow-hidden border-none p-0 text-center shadow-[0_30px_80px_-20px_rgba(0,0,0,0.35)]"
 					style={{ borderRadius: "42px 42px 30px 30px" }}
 				>
 					<div className="relative overflow-hidden bg-linear-to-b from-primary/15 via-primary/5 to-transparent px-8 pt-9 pb-3">

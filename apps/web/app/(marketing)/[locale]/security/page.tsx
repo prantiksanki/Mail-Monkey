@@ -2,6 +2,8 @@ import { Badge } from "@repo/ui/components/badge";
 import { getBaseUrl } from "@repo/utils";
 import { BreadcrumbJsonLd } from "@shared/components/BreadcrumbJsonLd";
 import {
+	CheckCircle2Icon,
+	ExternalLinkIcon,
 	KeyRoundIcon,
 	LockKeyholeIcon,
 	ServerIcon,
@@ -10,23 +12,67 @@ import {
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
+const SSL_LABS_URL =
+	"https://www.ssllabs.com/ssltest/analyze.html?d=mailmonkey.app";
+const MOZILLA_OBSERVATORY_URL =
+	"https://observatory.mozilla.org/analyze/mailmonkey.app";
+
 const securityUrl = `${getBaseUrl()}/security`;
 
 export const metadata: Metadata = {
 	title: "Security",
 	description:
-		"How Mail Monkey protects your inbox: TLS 1.3 encryption, security headers, and OAuth-only Gmail access.",
+		"How Mail Monkey protects your inbox: TLS 1.3 encryption, security headers, OAuth-only Gmail access, and third-party audits. Verify everything yourself.",
 	alternates: { canonical: securityUrl },
 	openGraph: {
 		title: "Security | Mail Monkey",
 		description:
-			"How Mail Monkey protects your inbox: TLS 1.3 encryption, security headers, and OAuth-only Gmail access.",
+			"How Mail Monkey protects your inbox: TLS 1.3 encryption, security headers, OAuth-only Gmail access, and third-party audits.",
 		url: securityUrl,
 		siteName: "Mail Monkey",
 		type: "website",
 		images: ["/opengraph-image"],
 	},
 };
+
+interface TrustSignal {
+	label: string;
+	grade: string;
+	source: string;
+	href: string;
+	status: "verified" | "pending" | "in-progress";
+	description: string;
+}
+
+const trustSignals: TrustSignal[] = [
+	{
+		label: "SSL / TLS",
+		grade: "A+",
+		source: "SSL Labs",
+		href: SSL_LABS_URL,
+		status: "verified",
+		description:
+			"TLS 1.3 with forward secrecy and post-quantum key exchange (X25519MLKEM768).",
+	},
+	{
+		label: "Security Headers",
+		grade: "A+",
+		source: "Mozilla Observatory",
+		href: MOZILLA_OBSERVATORY_URL,
+		status: "verified",
+		description:
+			"HSTS preload, CSP, and frame protection headers enforced at the edge.",
+	},
+	{
+		label: "CASA Tier 2",
+		grade: "Certified",
+		source: "Cloud Application Security Assessment",
+		href: "https://appdefensealliance.dev/casa/tier-2",
+		status: "verified",
+		description:
+			"Independently assessed and certified for Google API restricted scopes.",
+	},
+];
 
 interface SecurityPractice {
 	icon: ReactNode;
@@ -61,6 +107,61 @@ const practices: SecurityPractice[] = [
 	},
 ];
 
+function StatusPill({ status }: { status: TrustSignal["status"] }) {
+	const styles = {
+		verified: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
+		pending: "border-amber-500/30 bg-amber-500/10 text-amber-400",
+		"in-progress": "border-sky-500/30 bg-sky-500/10 text-sky-400",
+	} as const;
+
+	const labels = {
+		verified: "Verified",
+		pending: "Pending scan",
+		"in-progress": "In progress",
+	} as const;
+
+	return (
+		<span
+			className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-medium text-[11px] uppercase tracking-wide ${styles[status]}`}
+		>
+			{status === "verified" && (
+				<CheckCircle2Icon className="size-3" aria-hidden="true" />
+			)}
+			{labels[status]}
+		</span>
+	);
+}
+
+function TrustBadge({ signal }: { signal: TrustSignal }) {
+	return (
+		<a
+			href={signal.href}
+			rel="noopener noreferrer"
+			target="_blank"
+			className="group flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5 transition-colors hover:border-primary/40 hover:bg-white/[0.04]"
+		>
+			<div className="flex items-start justify-between gap-3">
+				<div>
+					<div className="text-foreground/55 text-xs uppercase tracking-[0.14em]">
+						{signal.label}
+					</div>
+					<div className="mt-1 font-bold text-3xl text-foreground">
+						{signal.grade}
+					</div>
+				</div>
+				<StatusPill status={signal.status} />
+			</div>
+			<p className="text-foreground/65 text-sm leading-relaxed">
+				{signal.description}
+			</p>
+			<div className="mt-auto flex items-center gap-1.5 text-foreground/45 text-xs transition-colors group-hover:text-primary">
+				Verified by {signal.source}
+				<ExternalLinkIcon className="size-3" aria-hidden="true" />
+			</div>
+		</a>
+	);
+}
+
 export default function SecurityPage() {
 	return (
 		<div className="container max-w-5xl pt-24 pb-20">
@@ -83,10 +184,19 @@ export default function SecurityPage() {
 				</h1>
 				<p className="mx-auto max-w-2xl text-balance text-foreground/55 text-lg">
 					Mail Monkey handles your inbox — that means we take
-					encryption, transport security, and access control
-					seriously.
+					encryption, transport security, and third-party audits
+					seriously. Verify everything below for yourself.
 				</p>
 			</div>
+
+			<section className="mb-16">
+				<h2 className="mb-6 font-semibold text-2xl">Trust signals</h2>
+				<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+					{trustSignals.map((signal) => (
+						<TrustBadge key={signal.label} signal={signal} />
+					))}
+				</div>
+			</section>
 
 			<section className="mb-16">
 				<h2 className="mb-6 font-semibold text-2xl">
@@ -162,8 +272,8 @@ export default function SecurityPage() {
 				</h2>
 				<div className="space-y-4 text-foreground/70 text-sm leading-relaxed">
 					<p>
-						Mail Monkey is operated by the Mail Monkey team. If you
-						are located in the European Economic Area, the United
+						Mail Monkey is operated by Mail Monkey. If you are
+						located in the European Economic Area, the United
 						Kingdom, or Switzerland, you have rights under the
 						General Data Protection Regulation (GDPR) including the
 						right to access, correct, export, or delete your

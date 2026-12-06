@@ -2,7 +2,6 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { authClient } from "@repo/auth/client";
-import { Logo } from "@repo/ui";
 import { Button } from "@repo/ui/components/button";
 import {
 	Form,
@@ -16,8 +15,12 @@ import { Input } from "@repo/ui/components/input";
 import { PasswordInput } from "@repo/ui/components/password-input";
 import { Switch } from "@repo/ui/components/switch";
 import { useVerifyImapMailboxMutation } from "@saas/mailboxes/lib/api";
-import { FloatingPaths } from "@saas/shared/components/FloatingPaths";
-import { CheckCircle2Icon, ChevronLeftIcon, MailIcon } from "lucide-react";
+import {
+	AUTH_PRIMARY,
+	AUTH_TITLE,
+	AuthShell,
+} from "@saas/shared/components/AuthShell";
+import { CheckCircle2Icon, MailIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -124,313 +127,264 @@ export function ConnectMailboxForm() {
 	};
 
 	return (
-		<main className="relative md:h-screen md:overflow-hidden lg:grid lg:grid-cols-2">
-			{/* Left decorative panel */}
-			<div className="bg-muted/60 relative hidden h-full flex-col border-r p-10 lg:flex">
-				<div className="from-background absolute inset-0 z-10 bg-gradient-to-t to-transparent" />
-				<div className="z-10 flex items-center gap-2">
-					<Link href="/" className="flex items-center gap-2">
-						<Logo className="h-12" />
-					</Link>
+		<AuthShell>
+			{sentTo ? (
+				<div className="mx-auto flex w-full max-w-sm flex-col items-center space-y-4 text-center">
+					<CheckCircle2Icon className="size-10 text-primary" />
+					<h1 className={AUTH_TITLE}>
+						{t("mailboxes.connectStandalone.checkEmailTitle")}
+					</h1>
+					<p className="text-muted-foreground text-base">
+						{t("auth.signup.hints.verifyEmail")}
+					</p>
+					<p className="text-muted-foreground text-sm">{sentTo}</p>
 				</div>
-				<div className="z-10 flex-1" />
-				<div className="absolute inset-0">
-					<FloatingPaths position={1} />
-					<FloatingPaths position={-1} />
+			) : magicLinkError && searchParams.get("email") ? (
+				<div className="mx-auto flex w-full max-w-sm flex-col items-center space-y-4 text-center">
+					<h1 className={AUTH_TITLE}>
+						{t("mailboxes.connectImapDialog.title")}
+					</h1>
+					<p className="text-destructive text-sm">{magicLinkError}</p>
+					<p className="text-muted-foreground text-sm">
+						{searchParams.get("email")}
+					</p>
+					<Button
+						onClick={onResend}
+						loading={resending}
+						className="w-full max-w-xs"
+					>
+						{t("mailboxes.connectStandalone.resendLink")}
+					</Button>
 				</div>
-			</div>
-
-			{/* Right auth panel */}
-			<div className="relative flex min-h-screen flex-col justify-center p-4">
-				<div
-					aria-hidden
-					className="absolute inset-0 -z-10 bg-background"
-				/>
-
-				<Button
-					variant="neoPrimary"
-					size="sm"
-					className="absolute top-10 left-5 bg-[#0663DA] text-white shadow-[4px_4px_0px_0px_#00388F] hover:bg-[#0663DA]/90 hover:shadow-[2px_2px_0px_0px_#00388F]"
-					asChild
-				>
-					<Link href="/">
-						<ChevronLeftIcon className="size-4 me-2" />
-						Home
-					</Link>
-				</Button>
-
-				{sentTo ? (
-					<div className="mx-auto flex w-full max-w-sm flex-col items-center space-y-4 text-center">
-						<CheckCircle2Icon className="size-10 text-primary" />
-						<h1 className="text-2xl font-bold tracking-wide">
-							{t("mailboxes.connectStandalone.checkEmailTitle")}
-						</h1>
-						<p className="text-muted-foreground text-base">
-							{t("auth.signup.hints.verifyEmail")}
-						</p>
-						<p className="text-muted-foreground text-sm">
-							{sentTo}
-						</p>
-					</div>
-				) : magicLinkError && searchParams.get("email") ? (
-					<div className="mx-auto flex w-full max-w-sm flex-col items-center space-y-4 text-center">
-						<h1 className="text-2xl font-bold tracking-wide">
+			) : (
+				<div className="mx-auto w-full max-w-sm space-y-4">
+					<div className="flex flex-col space-y-1">
+						<h1 className={AUTH_TITLE}>
 							{t("mailboxes.connectImapDialog.title")}
 						</h1>
-						<p className="text-destructive text-sm">
-							{magicLinkError}
+						<p className="text-muted-foreground text-base">
+							{t("mailboxes.connectImapDialog.description")}
 						</p>
-						<p className="text-muted-foreground text-sm">
-							{searchParams.get("email")}
-						</p>
-						<Button
-							onClick={onResend}
-							loading={resending}
-							className="w-full max-w-xs"
-						>
-							{t("mailboxes.connectStandalone.resendLink")}
-						</Button>
 					</div>
-				) : (
-					<div className="mx-auto w-full max-w-sm space-y-4">
-						<div className="flex items-center gap-2 lg:hidden">
-							<Logo className="h-10" />
-						</div>
 
-						<div className="flex flex-col space-y-1">
-							<h1 className="text-2xl font-bold tracking-wide">
-								{t("mailboxes.connectImapDialog.title")}
-							</h1>
-							<p className="text-muted-foreground text-base">
-								{t("mailboxes.connectImapDialog.description")}
-							</p>
-						</div>
+					<Form {...form}>
+						<form onSubmit={onSubmit} className="space-y-4">
+							{form.formState.errors.root && (
+								<p className="text-destructive text-sm">
+									{form.formState.errors.root.message}
+								</p>
+							)}
+							{magicLinkError && (
+								<p className="text-destructive text-sm">
+									{magicLinkError}
+								</p>
+							)}
 
-						<Form {...form}>
-							<form onSubmit={onSubmit} className="space-y-4">
-								{form.formState.errors.root && (
-									<p className="text-destructive text-sm">
-										{form.formState.errors.root.message}
-									</p>
+							<FormField
+								control={form.control}
+								name="email"
+								render={({ field }) => (
+									<FormItem>
+										<FormLabel>
+											{t(
+												"mailboxes.connectImapDialog.email",
+											)}
+										</FormLabel>
+										<FormControl>
+											<Input
+												type="email"
+												autoComplete="email"
+												placeholder="you@yourdomain.com"
+												{...field}
+											/>
+										</FormControl>
+										<FormMessage />
+									</FormItem>
 								)}
-								{magicLinkError && (
-									<p className="text-destructive text-sm">
-										{magicLinkError}
-									</p>
-								)}
+							/>
 
+							<FormField
+								control={form.control}
+								name="password"
+								render={({ field }) => (
+									<FormItem>
+										<FormLabel>
+											{t(
+												"mailboxes.connectImapDialog.password",
+											)}
+										</FormLabel>
+										<FormControl>
+											<PasswordInput
+												autoComplete="current-password"
+												{...field}
+											/>
+										</FormControl>
+										<FormMessage />
+									</FormItem>
+								)}
+							/>
+
+							<div className="grid grid-cols-3 gap-2">
+								<div className="col-span-2">
+									<FormField
+										control={form.control}
+										name="imapHost"
+										render={({ field }) => (
+											<FormItem>
+												<FormLabel>
+													{t(
+														"mailboxes.connectImapDialog.imapHost",
+													)}
+												</FormLabel>
+												<FormControl>
+													<Input
+														placeholder="imap.yourdomain.com"
+														{...field}
+													/>
+												</FormControl>
+												<FormMessage />
+											</FormItem>
+										)}
+									/>
+								</div>
 								<FormField
 									control={form.control}
-									name="email"
+									name="imapPort"
 									render={({ field }) => (
 										<FormItem>
 											<FormLabel>
 												{t(
-													"mailboxes.connectImapDialog.email",
+													"mailboxes.connectImapDialog.port",
 												)}
 											</FormLabel>
 											<FormControl>
 												<Input
-													type="email"
-													autoComplete="email"
-													placeholder="you@yourdomain.com"
+													type="number"
 													{...field}
+													value={
+														field.value as number
+													}
 												/>
 											</FormControl>
 											<FormMessage />
 										</FormItem>
 									)}
 								/>
+							</div>
+							<FormField
+								control={form.control}
+								name="imapSecure"
+								render={({ field }) => (
+									<FormItem className="flex items-center justify-between">
+										<FormLabel className="font-normal">
+											{t(
+												"mailboxes.connectImapDialog.imapSecure",
+											)}
+										</FormLabel>
+										<FormControl>
+											<Switch
+												checked={field.value}
+												onCheckedChange={field.onChange}
+											/>
+										</FormControl>
+									</FormItem>
+								)}
+							/>
 
+							<div className="grid grid-cols-3 gap-2">
+								<div className="col-span-2">
+									<FormField
+										control={form.control}
+										name="smtpHost"
+										render={({ field }) => (
+											<FormItem>
+												<FormLabel>
+													{t(
+														"mailboxes.connectImapDialog.smtpHost",
+													)}
+												</FormLabel>
+												<FormControl>
+													<Input
+														placeholder="smtp.yourdomain.com"
+														{...field}
+													/>
+												</FormControl>
+												<FormMessage />
+											</FormItem>
+										)}
+									/>
+								</div>
 								<FormField
 									control={form.control}
-									name="password"
+									name="smtpPort"
 									render={({ field }) => (
 										<FormItem>
 											<FormLabel>
 												{t(
-													"mailboxes.connectImapDialog.password",
+													"mailboxes.connectImapDialog.port",
 												)}
 											</FormLabel>
 											<FormControl>
-												<PasswordInput
-													autoComplete="current-password"
+												<Input
+													type="number"
 													{...field}
+													value={
+														field.value as number
+													}
 												/>
 											</FormControl>
 											<FormMessage />
 										</FormItem>
 									)}
 								/>
-
-								<div className="grid grid-cols-3 gap-2">
-									<div className="col-span-2">
-										<FormField
-											control={form.control}
-											name="imapHost"
-											render={({ field }) => (
-												<FormItem>
-													<FormLabel>
-														{t(
-															"mailboxes.connectImapDialog.imapHost",
-														)}
-													</FormLabel>
-													<FormControl>
-														<Input
-															placeholder="imap.yourdomain.com"
-															{...field}
-														/>
-													</FormControl>
-													<FormMessage />
-												</FormItem>
+							</div>
+							<FormField
+								control={form.control}
+								name="smtpSecure"
+								render={({ field }) => (
+									<FormItem className="flex items-center justify-between">
+										<FormLabel className="font-normal">
+											{t(
+												"mailboxes.connectImapDialog.smtpSecure",
 											)}
-										/>
-									</div>
-									<FormField
-										control={form.control}
-										name="imapPort"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>
-													{t(
-														"mailboxes.connectImapDialog.port",
-													)}
-												</FormLabel>
-												<FormControl>
-													<Input
-														type="number"
-														{...field}
-														value={
-															field.value as number
-														}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								</div>
-								<FormField
-									control={form.control}
-									name="imapSecure"
-									render={({ field }) => (
-										<FormItem className="flex items-center justify-between">
-											<FormLabel className="font-normal">
-												{t(
-													"mailboxes.connectImapDialog.imapSecure",
-												)}
-											</FormLabel>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={
-														field.onChange
-													}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								<div className="grid grid-cols-3 gap-2">
-									<div className="col-span-2">
-										<FormField
-											control={form.control}
-											name="smtpHost"
-											render={({ field }) => (
-												<FormItem>
-													<FormLabel>
-														{t(
-															"mailboxes.connectImapDialog.smtpHost",
-														)}
-													</FormLabel>
-													<FormControl>
-														<Input
-															placeholder="smtp.yourdomain.com"
-															{...field}
-														/>
-													</FormControl>
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-									</div>
-									<FormField
-										control={form.control}
-										name="smtpPort"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>
-													{t(
-														"mailboxes.connectImapDialog.port",
-													)}
-												</FormLabel>
-												<FormControl>
-													<Input
-														type="number"
-														{...field}
-														value={
-															field.value as number
-														}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								</div>
-								<FormField
-									control={form.control}
-									name="smtpSecure"
-									render={({ field }) => (
-										<FormItem className="flex items-center justify-between">
-											<FormLabel className="font-normal">
-												{t(
-													"mailboxes.connectImapDialog.smtpSecure",
-												)}
-											</FormLabel>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={
-														field.onChange
-													}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								<Button
-									type="submit"
-									className="w-full"
-									loading={
-										verifyImap.isPending ||
-										form.formState.isSubmitting
-									}
-								>
-									<MailIcon className="size-4" />
-									{t("mailboxes.connectStandalone.submit")}
-								</Button>
-							</form>
-						</Form>
-
-						<p className="text-muted-foreground text-sm text-center">
-							{t(
-								"mailboxes.connectStandalone.preferOtherProvider",
-							)}{" "}
-							<Link
-								href="/auth/signup"
-								className="font-medium underline underline-offset-4 hover:text-foreground/70"
-							>
-								{t(
-									"mailboxes.connectStandalone.useGmailOutlook",
+										</FormLabel>
+										<FormControl>
+											<Switch
+												checked={field.value}
+												onCheckedChange={field.onChange}
+											/>
+										</FormControl>
+									</FormItem>
 								)}
-							</Link>
-						</p>
-					</div>
-				)}
-			</div>
-		</main>
+							/>
+
+							<Button
+								type="submit"
+								className={AUTH_PRIMARY}
+								loading={
+									verifyImap.isPending ||
+									form.formState.isSubmitting
+								}
+							>
+								<i>
+									<MailIcon className="size-4" />
+								</i>
+								{t("mailboxes.connectStandalone.submit")}
+							</Button>
+						</form>
+					</Form>
+
+					<p className="text-muted-foreground text-sm text-center">
+						{t("mailboxes.connectStandalone.preferOtherProvider")}{" "}
+						<Link
+							href="/auth/signup"
+							className="font-medium underline underline-offset-4 hover:text-foreground/70"
+						>
+							{t("mailboxes.connectStandalone.useGmailOutlook")}
+						</Link>
+					</p>
+				</div>
+			)}
+		</AuthShell>
 	);
 }

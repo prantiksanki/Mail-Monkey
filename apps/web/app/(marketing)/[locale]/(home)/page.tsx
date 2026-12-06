@@ -1,14 +1,15 @@
 import { FaqSection } from "@marketing/home/components/FaqSection";
-import { FeatureCarousel } from "@marketing/home/components/FeatureCarousel";
-import { FinalCta } from "@marketing/home/components/FinalCta";
+import { FeatureShowcase } from "@marketing/home/components/FeatureShowcase";
 import { Hero } from "@marketing/home/components/Hero";
 import { JsonLd } from "@marketing/home/components/JsonLd";
+import { PreviewWalls } from "@marketing/home/components/PreviewWalls";
 import { SpeakYourMind } from "@marketing/home/components/SpeakYourMind";
-import { StatsStrip } from "@marketing/home/components/StatsStrip";
+import { Testimonial } from "@marketing/home/components/Testimonial";
+import { TextBanner } from "@marketing/home/components/TextBanner";
+import { VideoCtaBanner } from "@marketing/home/components/VideoCtaBanner";
 import { getBaseUrl } from "@repo/utils";
 import type { Metadata } from "next";
 import { setRequestLocale } from "next-intl/server";
-import { config as webConfig } from "@/config";
 
 export const revalidate = 3600;
 
@@ -53,11 +54,13 @@ export default async function Home({
 		<>
 			<JsonLd />
 			<Hero />
-			{webConfig.ui.showStats && <StatsStrip />}
 			<SpeakYourMind />
-			<FeatureCarousel />
+			<PreviewWalls />
+			<TextBanner />
+			<FeatureShowcase />
+			<Testimonial />
 			<FaqSection />
-			<FinalCta />
+			<VideoCtaBanner />
 		</>
 	);
 }

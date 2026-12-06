@@ -44,11 +44,12 @@ export function UsernameField({
 
 	return (
 		<div>
-			<p className="mb-1.5 font-medium text-sm">Username</p>
+			<p className="mb-2 font-medium text-sm">Page address</p>
 			<div className="flex items-center gap-2">
-				<div className="flex h-9 flex-1 items-center rounded-md border border-input bg-card px-3 text-sm">
+				<div className="flex h-12 flex-1 items-center rounded-xl bg-muted/60 px-3 text-[15px] focus-within:ring-2 focus-within:ring-primary/40">
 					<span className="text-foreground/40">mailmonkey.app/@</span>
 					<input
+						aria-label="Username"
 						value={value}
 						onChange={(e) => {
 							setValue(
@@ -62,17 +63,19 @@ export function UsernameField({
 						className="flex-1 bg-transparent outline-none"
 					/>
 				</div>
-				<Button
-					type="button"
-					size="sm"
-					variant="outline"
-					onClick={onSave}
-					disabled={!isDirty || !value || saving}
-					loading={saving}
-				>
-					{saved ? <CheckIcon className="size-3.5" /> : null}
-					{saved ? "Saved" : "Save"}
-				</Button>
+				{(isDirty || saved) && (
+					<Button
+						type="button"
+						variant="primary"
+						className="h-12 rounded-xl px-4"
+						onClick={onSave}
+						disabled={!isDirty || !value || saving}
+						loading={saving}
+					>
+						{saved ? <CheckIcon className="size-3.5" /> : null}
+						{saved ? "Updated" : "Update address"}
+					</Button>
+				)}
 			</div>
 			{error && <p className="mt-1 text-destructive text-xs">{error}</p>}
 			{!username && !error && (

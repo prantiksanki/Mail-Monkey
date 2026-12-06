@@ -14,6 +14,7 @@ import {
 } from "@repo/ui/components/form";
 import { Input } from "@repo/ui/components/input";
 import { useAuthErrorMessages } from "@saas/auth/hooks/errors-messages";
+import { AUTH_PRIMARY, AUTH_TITLE } from "@saas/shared/components/AuthShell";
 import { AlertTriangleIcon, ArrowLeftIcon, MailboxIcon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -63,9 +64,7 @@ export function ForgotPasswordForm() {
 
 	return (
 		<>
-			<h1 className="text-balance font-serif font-normal text-4xl leading-[1.05] tracking-tight md:text-5xl">
-				{t("auth.forgotPassword.title")}
-			</h1>
+			<h1 className={AUTH_TITLE}>{t("auth.forgotPassword.title")}</h1>
 			<p className="mt-3 mb-8 text-foreground/60 text-sm">
 				{t("auth.forgotPassword.message")}{" "}
 			</p>
@@ -114,7 +113,10 @@ export function ForgotPasswordForm() {
 							)}
 						/>
 
-						<Button loading={form.formState.isSubmitting}>
+						<Button
+							className={AUTH_PRIMARY}
+							loading={form.formState.isSubmitting}
+						>
 							{t("auth.forgotPassword.submit")}
 						</Button>
 					</form>

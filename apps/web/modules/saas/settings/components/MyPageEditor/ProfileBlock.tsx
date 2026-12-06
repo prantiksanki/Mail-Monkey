@@ -98,19 +98,19 @@ export function ProfileBlock({
 	};
 
 	return (
-		<div className="flex flex-col gap-4">
-			<div className="flex items-center gap-4">
+		<div className="flex flex-col gap-6">
+			<div className="flex flex-wrap items-center gap-5">
 				<button
 					type="button"
 					onClick={() => fileInputRef.current?.click()}
 					className="group relative"
 					aria-label="Upload photo"
 				>
-					<Avatar className="size-16 rounded-full">
+					<Avatar className="size-20 rounded-full">
 						{data.avatarUrl && (
 							<AvatarImage src={avatarSrc(data.avatarUrl)} />
 						)}
-						<AvatarFallback className="rounded-full bg-[#EEF2FF] text-[#4F46E5] text-lg">
+						<AvatarFallback className="rounded-full bg-primary-soft text-primary-deep text-xl">
 							{initials(data.displayName)}
 						</AvatarFallback>
 					</Avatar>
@@ -130,27 +130,33 @@ export function ProfileBlock({
 					className="hidden"
 					onChange={onPickPhoto}
 				/>
-				<div className="text-foreground/50 text-xs">
-					Click the avatar to upload a photo
-					<br />
-					Shown on your public page only — your account avatar is
-					unchanged.
+				<div className="space-y-2">
+					<button
+						type="button"
+						onClick={() => fileInputRef.current?.click()}
+						disabled={uploading}
+						className="flex h-10 items-center gap-2 rounded-full border border-border px-4 font-medium text-[13px] transition-colors hover:bg-muted disabled:opacity-60"
+					>
+						<CameraIcon className="size-4" />
+						{uploading ? "Uploading…" : "Change photo"}
+					</button>
+					<p className="text-muted-foreground text-xs">
+						Only for your public page. Up to 5MB.
+					</p>
 				</div>
 			</div>
 
 			<div>
-				<p className="mb-1.5 font-medium text-sm">Display name</p>
+				<p className="mb-2 font-medium text-sm">Name</p>
 				<Input
+					className="h-12 rounded-xl border-transparent bg-muted/60 text-[15px]"
+					aria-label="Name"
 					value={data.displayName}
 					onChange={(e) =>
 						onChange({ ...data, displayName: e.target.value })
 					}
 					placeholder="Your name"
 				/>
-				<p className="mt-1.5 text-foreground/50 text-xs">
-					Shown on your public page only — defaults to your account
-					name.
-				</p>
 			</div>
 
 			<UsernameField
@@ -160,7 +166,7 @@ export function ProfileBlock({
 
 			<div>
 				<div className="mb-1.5 flex items-center justify-between">
-					<p className="font-medium text-sm">Bio</p>
+					<p className="font-medium text-sm">About you</p>
 					<span
 						className={`text-xs ${
 							data.bio.length >= BIO_MAX
@@ -172,11 +178,13 @@ export function ProfileBlock({
 					</span>
 				</div>
 				<Textarea
+					className="rounded-xl border-transparent bg-muted/60 text-[15px]"
+					aria-label="Bio"
 					value={data.bio}
 					maxLength={BIO_MAX}
 					onChange={(e) => onChange({ ...data, bio: e.target.value })}
 					placeholder="Tell visitors what you do"
-					rows={3}
+					rows={4}
 				/>
 			</div>
 		</div>

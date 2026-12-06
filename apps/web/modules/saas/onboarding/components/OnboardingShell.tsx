@@ -12,26 +12,36 @@ import { type PropsWithChildren, Suspense } from "react";
 export const ONBOARDING_STEPS = [
 	"profile",
 	"mailboxes",
-	"rules",
-	"apply",
+	"tasks",
+	"tone",
+	"priorities",
+	"workingHours",
+	"permissions",
+	"complete",
 ] as const;
 export type OnboardingStepKey = (typeof ONBOARDING_STEPS)[number];
 
 interface OnboardingShellProps {
 	currentStep: OnboardingStepKey;
+	// Steps to show in the nav / use for the "Step X of Y" count. Defaults to
+	// every step — pass a filtered list to hide steps that don't apply (e.g.
+	// "workingHours" when scheduling wasn't selected).
+	visibleSteps?: readonly OnboardingStepKey[];
 }
 
 function StepNavItem({
 	index,
 	step,
 	currentStep,
+	visibleSteps,
 }: {
 	index: number;
 	step: OnboardingStepKey;
 	currentStep: OnboardingStepKey;
+	visibleSteps: readonly OnboardingStepKey[];
 }) {
 	const t = useTranslations();
-	const currentIndex = ONBOARDING_STEPS.indexOf(currentStep);
+	const currentIndex = visibleSteps.indexOf(currentStep);
 	const isActive = step === currentStep;
 	const isDone = index < currentIndex;
 
@@ -68,10 +78,11 @@ function StepNavItem({
 
 export function OnboardingShell({
 	currentStep,
+	visibleSteps = ONBOARDING_STEPS,
 	children,
 }: PropsWithChildren<OnboardingShellProps>) {
 	const t = useTranslations();
-	const currentIndex = ONBOARDING_STEPS.indexOf(currentStep);
+	const currentIndex = visibleSteps.indexOf(currentStep);
 
 	return (
 		<div className="flex min-h-screen w-full flex-col">
@@ -84,7 +95,7 @@ export function OnboardingShell({
 					<span className="hidden text-foreground/60 text-xs sm:inline">
 						{t("onboarding.step", {
 							step: currentIndex + 1,
-							total: ONBOARDING_STEPS.length,
+							total: visibleSteps.length,
 							label: t(`onboarding.stepLabels.${currentStep}`),
 						})}
 					</span>
@@ -101,12 +112,13 @@ export function OnboardingShell({
 
 			<div className="mx-auto grid w-full max-w-5xl flex-1 gap-12 px-6 py-10 md:px-10 md:py-14 lg:grid-cols-[260px_1fr] lg:gap-16">
 				<nav className="flex flex-col gap-1 lg:sticky lg:top-24 lg:self-start">
-					{ONBOARDING_STEPS.map((step, index) => (
+					{visibleSteps.map((step, index) => (
 						<StepNavItem
 							key={step}
 							index={index}
 							step={step}
 							currentStep={currentStep}
+							visibleSteps={visibleSteps}
 						/>
 					))}
 				</nav>

@@ -1,19 +1,15 @@
 "use client";
 
-import type { MailboxType } from "@repo/database/prisma/zod";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { DashboardAiInsight } from "@saas/dashboard/components/DashboardAiInsight";
-import { DashboardHeader } from "@saas/dashboard/components/DashboardHeader";
+import { useSession } from "@saas/auth/hooks/use-session";
 import { DashboardInboxOverview } from "@saas/dashboard/components/DashboardInboxOverview";
+import { DashboardOverview } from "@saas/dashboard/components/DashboardOverview";
 import { DashboardPaymentAlert } from "@saas/dashboard/components/DashboardPaymentAlert";
-import { DashboardProgressRing } from "@saas/dashboard/components/DashboardProgressRing";
 import {
 	DashboardStatDrawer,
 	type StatDrawerKind,
 } from "@saas/dashboard/components/DashboardStatDrawer";
-import { DashboardStatTile } from "@saas/dashboard/components/DashboardStatTile";
-import { DashboardTopSenders } from "@saas/dashboard/components/DashboardTopSenders";
 import {
 	useAllMailboxesDashboardSummaryQuery,
 	useDashboardSummaryQuery,
@@ -32,23 +28,18 @@ import {
 	ALL_MAILBOXES_SCOPE,
 	useSelectedMailbox,
 } from "@saas/mailboxes/lib/selected-mailbox-context";
-import {
-	Clock3Icon,
-	ExternalLinkIcon,
-	MailOpenIcon,
-	MailPlusIcon,
-	PlusIcon,
-} from "lucide-react";
-import Image from "next/image";
+import { MailPlusIcon } from "lucide-react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
-import { config as webConfig } from "@/config";
 
 const SECONDS_SAVED_PER_FIRE = 20;
 
 export default function UserStart() {
 	const t = useTranslations();
+	const format = useFormatter();
+	const now = useNow({ updateInterval: 60_000 });
+	const { user } = useSession();
 	const { selectedMailboxId } = useSelectedMailbox();
 	const { data: mailboxes = [], isLoading: mailboxesLoading } =
 		useMailboxesQuery();
@@ -138,10 +129,6 @@ export default function UserStart() {
 		};
 	})();
 
-	const sparkProcessed = stats?.sparkline7d.map((d) => d.processed) ?? [
-		0, 0, 0, 0, 0, 0, 0,
-	];
-
 	const drawerProps = useMemo(() => {
 		if (!openDrawer || !stats) {
 			return null;
@@ -215,7 +202,7 @@ export default function UserStart() {
 				<div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-background">
 					<MailPlusIcon className="size-6 text-foreground/60" />
 				</div>
-				<h2 className="font-serif font-normal text-2xl tracking-tight">
+				<h2 className="font-medium text-2xl tracking-[-0.02em]">
 					{t("dashboard.emptyMailbox.title")}
 				</h2>
 				<p className="mt-2 text-foreground/60 text-sm">
@@ -245,105 +232,92 @@ export default function UserStart() {
 		);
 	}
 
+	const firstName = (user?.name ?? "").split(" ")[0] ?? "";
+	const updatedAt = singleStats.dataUpdatedAt;
+
 	return (
-		<div className="mx-auto max-w-[1580px] space-y-10">
-			<div className="space-y-3">
-				<div className="flex items-center justify-between gap-4">
-					<span className="font-mono text-[11px] text-foreground/45 uppercase tracking-[0.24em]">
-						Dashboard
-					</span>
-					<MailboxScopeSwitcher />
-				</div>
-				{isAllScope && (
-					<p className="text-foreground/55 text-xs">
-						Showing combined activity across {mailboxes.length}{" "}
-						connected mailboxes.
-					</p>
-				)}
-			</div>
-
-			<DashboardHeader
-				processedToday={processedToday}
-				errorsToday={stats?.errorsToday ?? 0}
-				isWatching={isWatching}
+		<>
+			<DashboardOverview
+				title={
+					firstName ? `Welcome back, ${firstName}` : "Welcome back"
+				}
+				subtitle={
+					isAllScope
+						? `Combined across ${mailboxes.length} mailboxes`
+						: updatedAt
+							? `Last updated ${format.relativeTime(
+									// Never in the future if the data is newer than the clock tick.
+									new Date(
+										Math.min(updatedAt, now.getTime()),
+									),
+									now,
+								)}`
+							: format.dateTime(now, {
+									weekday: "long",
+									month: "long",
+									day: "numeric",
+								})
+				}
+				headerSlot={
+					<>
+						<span className="flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-[13px]">
+							<span
+								className={
+									isWatching
+										? "size-2 rounded-full bg-emerald-500"
+										: "size-2 rounded-full bg-foreground/30"
+								}
+							/>
+							{isWatching
+								? t("dashboard.watching")
+								: t("dashboard.notWatching")}
+						</span>
+						{(stats?.errorsToday ?? 0) > 0 && (
+							<span className="flex h-9 items-center rounded-lg bg-destructive/10 px-3 text-[13px] text-destructive">
+								Errors today: {stats?.errorsToday}
+							</span>
+						)}
+						<MailboxScopeSwitcher />
+					</>
+				}
+				alert={<DashboardPaymentAlert />}
+				processed={processedToday}
+				processedNote={processedTrend.text}
+				timeSaved={timeSavedLabel}
+				priority={summary?.priorityCount ?? 0}
+				inboxZero={summary?.inboxZeroPercent ?? 0}
+				days={stats?.sparkline7d ?? []}
+				senders={summary?.topSenders ?? []}
+				overview={
+					<DashboardInboxOverview
+						categoryBreakdown={summary?.categoryBreakdown ?? []}
+						categorizedTotal={summary?.categorizedTotal ?? 0}
+						uncategorizedCount={summary?.uncategorizedCount ?? 0}
+					/>
+				}
+				insight={summary?.aiInsight ?? ""}
+				mailboxes={mailboxes.map((mailbox) => ({
+					id: mailbox.id,
+					label:
+						mailbox.provider === "IMAP"
+							? "Open mail app"
+							: mailbox.provider === "GOOGLE"
+								? "Open in Gmail"
+								: "Open in Outlook",
+					href: getMailProviderInboxUrl(mailbox),
+					logo:
+						mailbox.provider === "IMAP"
+							? undefined
+							: mailbox.provider === "GOOGLE"
+								? "/images/gmail-logo.png"
+								: "/images/outlook-logo.png",
+				}))}
+				onOpenProcessed={() => setOpenDrawer("processed")}
+				onOpenTimeSaved={() => setOpenDrawer("timeSaved")}
+				onOpenInboxZero={() => setOpenDrawer("inboxZero")}
+				onViewAllSenders={() => setOpenDrawer("topSenders")}
+				onAddMailbox={() => setIsAddMailboxOpen(true)}
 			/>
-
-			{webConfig.ui.showBills && <DashboardPaymentAlert />}
-
-			<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-				<MailboxLinksTile
-					mailboxes={mailboxes}
-					onAddMailbox={() => setIsAddMailboxOpen(true)}
-				/>
-				<DashboardStatTile
-					title={t("dashboard.stats.inboxZero.title")}
-					value={
-						<DashboardProgressRing
-							percent={summary?.inboxZeroPercent ?? 0}
-							caption={t("dashboard.stats.inboxZero.caption")}
-						/>
-					}
-					trend={t("dashboard.stats.inboxZero.onTrack")}
-					trendTone="up"
-					tone="success"
-					onClick={() => setOpenDrawer("inboxZero")}
-				/>
-				<DashboardStatTile
-					title={t("dashboard.stats.processed.title")}
-					value={processedToday}
-					trend={processedTrend.text}
-					trendTone={processedTrend.tone}
-					sparkline={sparkProcessed}
-					footer={
-						<div className="inline-flex items-center gap-1.5">
-							<MailOpenIcon className="size-3.5" />
-							Last 7 days
-						</div>
-					}
-					onClick={() => setOpenDrawer("processed")}
-					tone="purple"
-				/>
-				<DashboardStatTile
-					title={t("dashboard.stats.timeSaved.title")}
-					value={timeSavedLabel}
-					trend={t("dashboard.stats.timeSaved.trend")}
-					trendTone="up"
-					footer={
-						<div className="inline-flex items-center gap-1.5">
-							<Clock3Icon className="size-3.5" />
-							Estimated impact
-						</div>
-					}
-					onClick={() => setOpenDrawer("timeSaved")}
-					tone="info"
-				/>
-				<DashboardStatTile
-					title={t("dashboard.stats.priority.title")}
-					value={summary?.priorityCount ?? 0}
-					trend={t("dashboard.stats.priority.needsAttention")}
-					trendTone="down"
-					footer={
-						<div className="inline-flex items-center gap-1.5">
-							{t("dashboard.stats.priority.subtitle")}
-						</div>
-					}
-					tone="warning"
-				/>
-			</div>
-
-			<div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-				<DashboardInboxOverview
-					categoryBreakdown={summary?.categoryBreakdown ?? []}
-					categorizedTotal={summary?.categorizedTotal ?? 0}
-					uncategorizedCount={summary?.uncategorizedCount ?? 0}
-				/>
-				<DashboardTopSenders
-					senders={summary?.topSenders ?? []}
-					onViewAll={() => setOpenDrawer("topSenders")}
-				/>
-			</div>
-
-			<DashboardAiInsight insight={summary?.aiInsight ?? ""} />
 
 			<DashboardStatDrawer
 				open={!!openDrawer}
@@ -364,74 +338,6 @@ export default function UserStart() {
 				onOpenChange={setIsAddMailboxOpen}
 				existingMailboxes={mailboxes}
 			/>
-		</div>
-	);
-}
-
-function MailboxLinksTile({
-	mailboxes,
-	onAddMailbox,
-}: {
-	mailboxes: MailboxType[];
-	onAddMailbox: () => void;
-}) {
-	return (
-		<div className="group relative flex min-h-[212px] flex-col gap-4 overflow-hidden rounded-[26px] border border-black/15 bg-card p-5 text-left shadow-[0_18px_40px_rgba(15,23,42,0.03)] transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-black hover:shadow-[0_22px_55px_rgba(15,23,42,0.07)] dark:border-white/15 dark:hover:border-white">
-			<div className="absolute inset-x-5 top-0 h-px origin-left scale-x-100 bg-gradient-to-r from-foreground/35 via-foreground/10 to-transparent transition-transform duration-200 group-hover:scale-x-[1.03]" />
-			<p className="font-mono text-[11px] text-foreground/45 uppercase tracking-[0.24em]">
-				Your inboxes
-			</p>
-			<div className="flex flex-1 flex-col justify-center gap-2 overflow-y-auto">
-				{mailboxes.map((mailbox) => {
-					const isGoogle = mailbox.provider === "GOOGLE";
-					const isImap = mailbox.provider === "IMAP";
-					return (
-						<a
-							key={mailbox.id}
-							href={getMailProviderInboxUrl(mailbox)}
-							target="_blank"
-							rel="noopener noreferrer"
-							className="flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-black px-4 py-3 text-sm font-medium text-white transition-opacity hover:opacity-90"
-						>
-							{isImap ? (
-								<MailOpenIcon
-									className="size-4 shrink-0"
-									aria-hidden="true"
-								/>
-							) : (
-								<Image
-									src={
-										isGoogle
-											? "/images/gmail-logo.png"
-											: "/images/outlook-logo.png"
-									}
-									alt=""
-									width={16}
-									height={16}
-									className="size-4 shrink-0 rounded-sm object-contain"
-									aria-hidden="true"
-								/>
-							)}
-							<span className="truncate">
-								{isImap
-									? "Open mail app"
-									: isGoogle
-										? "Open in Gmail"
-										: "Open in Outlook"}
-							</span>
-							<ExternalLinkIcon className="size-3.5 shrink-0 opacity-80" />
-						</a>
-					);
-				})}
-				<button
-					type="button"
-					onClick={onAddMailbox}
-					className="flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl border border-dashed border-border px-4 py-3 text-sm font-medium text-foreground/70 transition-colors hover:border-foreground/30 hover:bg-muted/40 hover:text-foreground"
-				>
-					<PlusIcon className="size-4 shrink-0" />
-					<span className="truncate">Add Gmail or Outlook</span>
-				</button>
-			</div>
-		</div>
+		</>
 	);
 }

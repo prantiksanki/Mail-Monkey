@@ -1,3 +1,4 @@
+import { marketingSans } from "@marketing/shared/lib/marketing-font";
 import { config as authConfig } from "@repo/auth/config";
 import { config as paymentsConfig } from "@repo/payments/config";
 import { SessionProvider } from "@saas/auth/components/SessionProvider";
@@ -15,6 +16,8 @@ import { redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import type { PropsWithChildren } from "react";
+
+import "./saas-theme.css";
 
 export default async function SaaSLayout({ children }: PropsWithChildren) {
 	const locale = await getLocale();
@@ -49,13 +52,14 @@ export default async function SaaSLayout({ children }: PropsWithChildren) {
 
 	return (
 		<Document locale={locale}>
+			<style>{`:root{--app-font:${marketingSans.style.fontFamily}}`}</style>
 			<NextIntlClientProvider messages={messages}>
 				<HydrationBoundary state={dehydrate(queryClient)}>
 					<SessionProvider>
 						<ActiveOrganizationProvider>
 							<ConfirmationAlertProvider>
 								<PendingImapMailboxConnector />
-								{children}
+								<div className="saas-theme">{children}</div>
 							</ConfirmationAlertProvider>
 						</ActiveOrganizationProvider>
 					</SessionProvider>

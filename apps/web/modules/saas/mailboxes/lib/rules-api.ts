@@ -136,49 +136,6 @@ export const useRuleSuggestionsQuery = (mailboxId: string | null) => {
 	});
 };
 
-export const ruleLibraryQueryKey = (mailboxId: string) =>
-	["mailbox", mailboxId, "rule-library"] as const;
-
-/** The Customized Rules library with this mailbox's on/off state. */
-export const useRuleLibraryQuery = (mailboxId: string | null) => {
-	return useQuery({
-		queryKey: ruleLibraryQueryKey(mailboxId ?? ""),
-		queryFn: () =>
-			orpcClient.mailboxes.rules.library.list({
-				mailboxId: mailboxId as string,
-			}),
-		enabled: !!mailboxId,
-	});
-};
-
-/** Turns a library rule on/off and/or saves its sender list. */
-export const useSetLibraryRuleMutation = () => {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: (input: {
-			mailboxId: string;
-			templateId: string;
-			enabled: boolean;
-			senders?: string[];
-		}) => orpcClient.mailboxes.rules.library.set(input),
-		onSuccess: (data, variables) => {
-			queryClient.setQueryData(
-				ruleLibraryQueryKey(variables.mailboxId),
-				(old: { rules: (typeof data.rule)[] } | undefined) =>
-					old && {
-						...old,
-						rules: old.rules.map((r) =>
-							r.id === data.rule.id ? data.rule : r,
-						),
-					},
-			);
-			queryClient.invalidateQueries({
-				queryKey: rulesQueryKey(variables.mailboxId),
-			});
-		},
-	});
-};
-
 export const useCreateRuleMutation = () => {
 	const queryClient = useQueryClient();
 	return useMutation({
@@ -509,5 +466,47 @@ export const useExecutionLogsQuery = (
 		},
 		enabled: !!mailboxId,
 		refetchInterval: 30000,
+	});
+};
+export const ruleLibraryQueryKey = (mailboxId: string) =>
+	["mailbox", mailboxId, "rule-library"] as const;
+
+/** The Customized Rules library with this mailbox's on/off state. */
+export const useRuleLibraryQuery = (mailboxId: string | null) => {
+	return useQuery({
+		queryKey: ruleLibraryQueryKey(mailboxId ?? ""),
+		queryFn: () =>
+			orpcClient.mailboxes.rules.library.list({
+				mailboxId: mailboxId as string,
+			}),
+		enabled: !!mailboxId,
+	});
+};
+
+/** Turns a library rule on/off and/or saves its sender list. */
+export const useSetLibraryRuleMutation = () => {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (input: {
+			mailboxId: string;
+			templateId: string;
+			enabled: boolean;
+			senders?: string[];
+		}) => orpcClient.mailboxes.rules.library.set(input),
+		onSuccess: (data, variables) => {
+			queryClient.setQueryData(
+				ruleLibraryQueryKey(variables.mailboxId),
+				(old: { rules: (typeof data.rule)[] } | undefined) =>
+					old && {
+						...old,
+						rules: old.rules.map((r) =>
+							r.id === data.rule.id ? data.rule : r,
+						),
+					},
+			);
+			queryClient.invalidateQueries({
+				queryKey: rulesQueryKey(variables.mailboxId),
+			});
+		},
 	});
 };
