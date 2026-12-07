@@ -9,6 +9,7 @@ import '../../services/conversation_service.dart';
 import 'ai_draft_panel.dart';
 import 'attachments.dart';
 import 'chats_providers.dart';
+import 'contact_suggestions.dart';
 
 final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
@@ -129,6 +130,7 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
             decoration: const InputDecoration(labelText: 'To', hintText: 'name@example.com'),
             validator: (v) => _emailPattern.hasMatch((v ?? '').trim()) ? null : 'Enter a valid email address',
           ),
+          ContactSuggestions(controller: _to),
           const SizedBox(height: 12),
           TextFormField(
             controller: _subject,

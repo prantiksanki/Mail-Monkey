@@ -26,6 +26,7 @@ import {
 } from "../lib/attachments";
 import {
 	useActiveMailboxId,
+	useSavedContactsQuery,
 	useStartChatMutation,
 } from "../lib/conversations-api";
 import { AiDraftPanel } from "./AiDraftPanel";
@@ -38,6 +39,45 @@ const newChatSchema = z.object({
 });
 
 type NewChatValues = z.infer<typeof newChatSchema>;
+
+/** Saved contacts matching what's typed in "To"; picking one fills it. */
+function ContactSuggestions({
+	value,
+	onPick,
+}: {
+	value: string;
+	onPick: (email: string) => void;
+}) {
+	const typed = value.trim().toLowerCase();
+	const exact = useSavedContactsQuery(typed);
+	const contacts = exact.data?.pages.flatMap((p) => p.contacts) ?? [];
+	const chosen = contacts.find((c) => c.email.toLowerCase() === typed);
+
+	if (chosen) {
+		return <p className="font-medium text-sm">To: {chosen.name}</p>;
+	}
+	if (contacts.length === 0) {
+		return null;
+	}
+	return (
+		<ul className="flex flex-col overflow-hidden rounded-xl border">
+			{contacts.slice(0, 5).map((c) => (
+				<li key={c.id}>
+					<button
+						type="button"
+						onClick={() => onPick(c.email)}
+						className="flex w-full items-baseline gap-2 px-3 py-2 text-left text-sm hover:bg-muted/60"
+					>
+						<span className="font-medium">{c.name}</span>
+						<span className="truncate text-muted-foreground text-xs">
+							{c.email}
+						</span>
+					</button>
+				</li>
+			))}
+		</ul>
+	);
+}
 
 /**
  * Start a conversation with any address — it sends a real email through the
@@ -107,14 +147,22 @@ export function NewChatForm() {
 									<FormLabel>To</FormLabel>
 									<FormControl>
 										<Input
-											type="email"
-											autoComplete="email"
-											placeholder="name@example.com"
+											inputMode="email"
+											autoComplete="off"
+											placeholder="Name or email address"
 											autoFocus
 											{...field}
 										/>
 									</FormControl>
 									<FormMessage />
+									<ContactSuggestions
+										value={field.value}
+										onPick={(email) =>
+											form.setValue("to", email, {
+												shouldValidate: true,
+											})
+										}
+									/>
 								</FormItem>
 							)}
 						/>

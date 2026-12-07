@@ -7,8 +7,10 @@ import {
 	listConversationEmails,
 	listEmailConversations,
 	listEmailSenders,
+	listSavedContacts,
 	listUnreadConversationEmailIds,
 	markEmailsRead,
+	savedContactNamesForOrganizations,
 	saveEmailAttachmentMeta,
 } from "@repo/database";
 import { logger } from "@repo/logs";
@@ -56,10 +58,18 @@ export const listConversations = protectedProcedure
 			filter.type === "label"
 				? await labelMatchValues(mailbox, filter.label)
 				: [],
-			mailbox.email,
 		);
 		const { items, total } = await listEmailConversations(mailbox.id, {
 			search: input.search,
+			searchEmails: input.search?.trim()
+				? (
+						await listSavedContacts(context.user.id, {
+							search: input.search,
+							limit: 50,
+							offset: 0,
+						})
+					).rows.map((c) => c.email)
+				: [],
 			limit: input.limit,
 			offset: input.offset,
 			where,
@@ -68,9 +78,19 @@ export const listConversations = protectedProcedure
 			// replies you sent (like WhatsApp).
 			membershipOnly: filter.type !== "all" && filter.type !== "unread",
 		});
+		const contactNames = await savedContactNamesForOrganizations(
+			context.user.id,
+			mailbox.id,
+			items.map((c) => c.organizationId),
+		);
 		return {
 			conversations: items.map((c) => ({
 				...c,
+				// A saved contact's name wins unless the chat was renamed.
+				name:
+					c.name === c.originalName
+						? (contactNames.get(c.organizationId) ?? c.name)
+						: c.name,
 				// Long summaries from before the short format fall back to the
 				// snippet until they're regenerated.
 				latestSummary: isFreshSummary(c.latestSummary)
@@ -110,11 +130,18 @@ export const getOrganization = protectedProcedure
 			getOrganizationActivity(mailbox.id, org.id),
 		]);
 		const blocked = new Set(blockedList);
+		const contactName = (
+			await savedContactNamesForOrganizations(
+				context.user.id,
+				mailbox.id,
+				[org.id],
+			)
+		).get(org.id);
 		return {
 			id: org.id,
 			threadCount: activity.threadCount,
 			lastReceivedAt: activity.lastReceivedAt?.toISOString() ?? null,
-			name: org.customName || org.name,
+			name: org.customName || contactName || org.name,
 			originalName: org.name,
 			customName: org.customName,
 			kind: org.kind,

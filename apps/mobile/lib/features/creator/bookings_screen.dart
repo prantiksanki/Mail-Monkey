@@ -124,21 +124,25 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                                         ),
                                 if (b.isPending)
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.end,
                                     children: [
                                       TextButton(
                                         onPressed: busy ? null : () => _decline(b),
                                         child: const Text('Decline'),
                                       ),
-                                      const SizedBox(width: 8),
-                                      FilledButton(
-                                        onPressed: busy ? null : () => _accept(b),
-                                        child: busy
-                                            ? const SizedBox.square(
-                                                dimension: 16,
-                                                child: CircularProgressIndicator(strokeWidth: 2),
-                                              )
-                                            : const Text('Accept'),
+                                      const SizedBox(width: 12),
+                                      // Expanded: the theme's filled buttons are full-width,
+                                      // which can't lay out unbounded inside a Row.
+                                      Expanded(
+                                        child: FilledButton.icon(
+                                          onPressed: busy ? null : () => _accept(b),
+                                          icon: busy
+                                              ? const SizedBox.square(
+                                                  dimension: 16,
+                                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                                )
+                                              : const Icon(Icons.check_rounded),
+                                          label: const Text('Accept'),
+                                        ),
                                       ),
                                     ],
                                   ),
