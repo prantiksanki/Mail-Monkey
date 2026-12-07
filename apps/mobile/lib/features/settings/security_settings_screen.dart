@@ -171,6 +171,8 @@ class _TwoFactorSection extends ConsumerWidget {
           const SizedBox(width: 8),
           Expanded(child: Text(enabled ? 'Enabled' : 'Not enabled')),
           FilledButton.tonal(
+            // The theme's full-width minimum can't lay out inside a Row.
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
             onPressed: () => enabled ? _disable(context, ref) : _enable(context, ref),
             child: Text(enabled ? 'Disable' : 'Enable'),
           ),

@@ -161,6 +161,8 @@ export async function listEmailConversations(
 	mailboxId: string,
 	opts: {
 		search?: string;
+		/** Addresses that also match `search` (saved contacts' names). */
+		searchEmails?: string[];
 		limit: number;
 		offset: number;
 		/** Extra email filter (category tab): only matching emails count. */
@@ -182,6 +184,15 @@ export async function listEmailConversations(
 					{ name: { contains: search, mode: "insensitive" } },
 					{ customName: { contains: search, mode: "insensitive" } },
 					{ domain: { contains: search, mode: "insensitive" } },
+					{
+						senders: {
+							some: {
+								normalizedEmail: {
+									in: opts.searchEmails ?? [],
+								},
+							},
+						},
+					},
 					{
 						senders: {
 							some: {

@@ -36,17 +36,13 @@ describe("parseConversationFilter", () => {
 describe("conversationFilterWhere", () => {
 	it("builds the email condition for each tab", () => {
 		expect(conversationFilterWhere({ type: "all" })).toBeUndefined();
+		// Inbox also includes chats you've written to.
 		expect(conversationFilterWhere({ type: "inbox" })).toEqual({
-			labelIds: { has: "INBOX" },
-		});
-		expect(
-			conversationFilterWhere({ type: "inbox" }, [], "me@x.com"),
-		).toEqual({
 			OR: [
 				{ labelIds: { has: "INBOX" } },
 				{
-					fromEmail: { equals: "me@x.com", mode: "insensitive" },
-					to: { contains: "me@x.com", mode: "insensitive" },
+					isOutgoing: true,
+					NOT: { labelIds: { hasSome: ["TRASH", "SPAM", "DRAFT"] } },
 				},
 			],
 		});

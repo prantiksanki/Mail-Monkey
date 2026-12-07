@@ -63,6 +63,47 @@ export async function deleteSavedContact(userId: string, id: string) {
 	return count > 0;
 }
 
+/**
+ * Saved-contact names for one-person conversations (organization id → name).
+ * Company chats with several senders keep their own name.
+ */
+export async function savedContactNamesForOrganizations(
+	userId: string,
+	mailboxId: string,
+	organizationIds: string[],
+): Promise<Map<string, string>> {
+	const orgs = await db.emailOrganization.findMany({
+		where: { mailboxId, id: { in: organizationIds } },
+		select: {
+			id: true,
+			senders: { select: { normalizedEmail: true }, take: 2 },
+		},
+	});
+	const emailByOrg = new Map<string, string>();
+	for (const org of orgs) {
+		const [first, second] = org.senders;
+		if (first && !second) {
+			emailByOrg.set(org.id, first.normalizedEmail);
+		}
+	}
+	if (emailByOrg.size === 0) {
+		return new Map();
+	}
+	const contacts = await db.savedContact.findMany({
+		where: { userId, email: { in: [...emailByOrg.values()] } },
+		select: { email: true, name: true },
+	});
+	const nameByEmail = new Map(contacts.map((c) => [c.email, c.name]));
+	const names = new Map<string, string>();
+	for (const [orgId, email] of emailByOrg) {
+		const name = nameByEmail.get(email);
+		if (name) {
+			names.set(orgId, name);
+		}
+	}
+	return names;
+}
+
 export interface ContactMatch {
 	name: string;
 	email: string;

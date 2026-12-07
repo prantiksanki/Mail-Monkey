@@ -8,6 +8,7 @@ import '../../../models/mail_items.dart';
 import '../../../models/message.dart';
 import '../../../shared/utils/format.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../chats/contact_suggestions.dart';
 import '../mail_providers.dart';
 import '../message/email_html.dart';
 import '../message_actions.dart';
@@ -277,6 +278,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                 ),
                 validator: (v) => validateRecipients(v ?? '', required: true),
               ),
+              ContactSuggestions(controller: _to),
               if (_showCcBcc) ...[
                 const SizedBox(height: 12),
                 TextFormField(
